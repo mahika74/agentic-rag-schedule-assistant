@@ -1,0 +1,821 @@
+
+import re
+import uuid
+
+from datetime import date, datetime, timedelta
+
+from langchain_core.tools import tool
+
+from rag import sync_event_to_chroma
+
+
+# ============================================================
+# DATE/TIME HELPERS
+# ============================================================
+
+def resolve_date_from_query(query: str):
+
+    query_lower = query.lower()
+    today = date.today()
+
+    if re.search(r"\btoday\b", query_lower):
+        return today.isoformat()
+
+    if re.search(r"\btomorrow\b", query_lower):
+        return (today + timedelta(days=1)).isoformat()
+
+    if re.search(r"\bday after tomorrow\b", query_lower):
+        return (today + timedelta(days=2)).isoformat()
+
+    weekdays = {
+        "monday": 0,
+        "tuesday": 1,
+        "wednesday": 2,
+        "thursday": 3,
+        "friday": 4,
+        "saturday": 5,
+        "sunday": 6
+    }
+
+    for day_name, target_weekday in weekdays.items():
+
+        if re.search(
+            rf"\b{day_name}\b",
+            query_lower
+        ):
+
+            days_ahead = (
+                target_weekday - today.weekday()
+            ) % 7
+
+            if days_ahead == 0:
+                days_ahead = 7
+
+            return (
+                today + timedelta(days=days_ahead)
+            ).isoformat()
+
+    month_pattern = (
+        r"\b("
+        r"january|february|march|april|may|june|"
+        r"july|august|september|october|november|december|"
+        r"jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec"
+        r")\s+(\d{1,2})"
+        r"(?:,?\s+(\d{4}))?"
+    )
+
+    match = re.search(
+        month_pattern,
+        query_lower
+    )
+
+    if match:
+
+        month_name = match.group(1)
+        day = int(match.group(2))
+
+        year = (
+            int(match.group(3))
+            if match.group(3)
+            else today.year
+        )
+
+        month_map = {
+            "january": 1,
+            "jan": 1,
+            "february": 2,
+            "feb": 2,
+            "march": 3,
+            "mar": 3,
+            "april": 4,
+            "apr": 4,
+            "may": 5,
+            "june": 6,
+            "jun": 6,
+            "july": 7,
+            "jul": 7,
+            "august": 8,
+            "aug": 8,
+            "september": 9,
+            "sep": 9,
+            "sept": 9,
+            "october": 10,
+            "oct": 10,
+            "november": 11,
+            "nov": 11,
+            "december": 12,
+            "dec": 12
+        }
+
+        try:
+
+            target_date = date(
+                year,
+                month_map[month_name],
+                day
+            )
+
+            if (
+                match.group(3) is None
+                and target_date < today
+            ):
+                target_date = date(
+                    year + 1,
+                    month_map[month_name],
+                    day
+                )
+
+            return target_date.isoformat()
+
+        except ValueError:
+            return None
+
+    return None
+
+
+def get_time_range(query: str):
+
+    query_lower = query.lower()
+
+    if "morning" in query_lower:
+        return "06:00", "12:00"
+
+    if "afternoon" in query_lower:
+        return "12:00", "17:00"
+
+    if "evening" in query_lower:
+        return "17:00", "21:00"
+
+    if "night" in query_lower:
+        return "21:00", "23:59"
+
+    return None, None
+
+
+def event_overlaps_range(
+    event,
+    range_start,
+    range_end
+):
+
+    return (
+        event["start_time"] < range_end
+        and event["end_time"] > range_start
+    )
+
+
+def format_event(event):
+
+    return (
+        f"{event['title']} "
+        f"({event['event_type']}) — "
+        f"{event['date']} "
+        f"{event['start_time']}-{event['end_time']} "
+        f"at {event['location']}. "
+        f"{event['description']}"
+    )
+
+
+# ============================================================
+# GET SCHEDULE
+# ============================================================
+
+def get_schedule_logic(
+    query,
+    schedule_data,
+    vectorstore
+):
+
+    query_lower = query.lower()
+
+    target_date = resolve_date_from_query(query)
+
+    range_start, range_end = get_time_range(query)
+
+    # --------------------------------------------------------
+    # Date + time range
+    # --------------------------------------------------------
+
+    if target_date and range_start and range_end:
+
+        events = [
+            event
+            for event in schedule_data
+            if (
+                event["date"] == target_date
+                and event_overlaps_range(
+                    event,
+                    range_start,
+                    range_end
+                )
+            )
+        ]
+
+        if (
+            "free" in query_lower
+            or "available" in query_lower
+        ):
+
+            if not events:
+
+                return (
+                    f"You are free on {target_date} "
+                    f"from {range_start} to {range_end}."
+                )
+
+            event_list = "\n".join(
+                f"- {format_event(event)}"
+                for event in events
+            )
+
+            return (
+                f"You are not completely free on "
+                f"{target_date} from "
+                f"{range_start} to {range_end}.\n\n"
+                f"Scheduled events:\n{event_list}"
+            )
+
+        if not events:
+
+            return (
+                f"No events found on {target_date} "
+                f"from {range_start} to {range_end}."
+            )
+
+        return "\n".join(
+            f"- {format_event(event)}"
+            for event in events
+        )
+
+    # --------------------------------------------------------
+    # Date only
+    # --------------------------------------------------------
+
+    if target_date:
+
+        events = [
+            event
+            for event in schedule_data
+            if event["date"] == target_date
+        ]
+
+        if not events:
+
+            return (
+                f"No events are scheduled on "
+                f"{target_date}."
+            )
+
+        return "\n".join(
+            f"- {format_event(event)}"
+            for event in events
+        )
+
+    # --------------------------------------------------------
+    # Semantic RAG
+    # --------------------------------------------------------
+
+    results = vectorstore.similarity_search(
+        query,
+        k=5
+    )
+
+    if not results:
+        return (
+            "No relevant schedule information "
+            "was found."
+        )
+
+    return "\n".join(
+        f"- {document.page_content}"
+        for document in results
+    )
+
+
+@tool
+def get_schedule(
+    query: str
+) -> str:
+    """
+    Retrieve relevant schedule information based
+    on date, time, or natural-language query.
+    """
+
+    return get_schedule_logic(
+        query,
+        schedule_data,
+        vectorstore
+    )
+
+
+# ============================================================
+# VALIDATION
+# ============================================================
+
+def validate_date(date_string):
+
+    try:
+        datetime.strptime(
+            date_string,
+            "%Y-%m-%d"
+        )
+
+        return True
+
+    except ValueError:
+
+        return False
+
+
+def validate_time(time_string):
+
+    try:
+        datetime.strptime(
+            time_string,
+            "%H:%M"
+        )
+
+        return True
+
+    except ValueError:
+
+        return False
+
+
+# ============================================================
+# ADD
+# ============================================================
+
+def add_schedule_event(
+    title,
+    description,
+    event_type,
+    event_date,
+    start_time,
+    end_time,
+    location,
+    status="scheduled"
+):
+
+    if not validate_date(event_date):
+
+        return (
+            "Invalid date. "
+            "Use YYYY-MM-DD format."
+        )
+
+    if not validate_time(start_time):
+
+        return (
+            "Invalid start time. "
+            "Use HH:MM format."
+        )
+
+    if not validate_time(end_time):
+
+        return (
+            "Invalid end time. "
+            "Use HH:MM format."
+        )
+
+    if start_time >= end_time:
+
+        return (
+            "Start time must be earlier "
+            "than end time."
+        )
+
+    today = date.today()
+
+    event_day = datetime.strptime(
+        event_date,
+        "%Y-%m-%d"
+    ).date()
+
+    if (
+        event_day < today
+        or event_day > today + timedelta(days=30)
+    ):
+
+        return (
+            "The event must be within "
+            "the next 30 days."
+        )
+
+    # --------------------------------------------------------
+    # Conflict detection
+    # --------------------------------------------------------
+
+    conflicts = [
+        event
+        for event in schedule_data
+        if (
+            event["date"] == event_date
+            and event["start_time"] < end_time
+            and event["end_time"] > start_time
+        )
+    ]
+
+    if conflicts:
+
+        conflict_text = "\n".join(
+            f"- {format_event(event)}"
+            for event in conflicts
+        )
+
+        return (
+            "Schedule conflict detected.\n\n"
+            "Existing event(s):\n"
+            f"{conflict_text}"
+        )
+
+    event_id = (
+        "event_"
+        + uuid.uuid4().hex[:8]
+    )
+
+    event = {
+        "id": event_id,
+        "title": title,
+        "description": description,
+        "event_type": event_type,
+        "date": event_date,
+        "start_time": start_time,
+        "end_time": end_time,
+        "location": location,
+        "status": status
+    }
+
+    schedule_data.append(event)
+
+    sync_event_to_chroma(
+        vectorstore,
+        event
+    )
+
+    return (
+        f"Event added successfully.\n"
+        f"Event ID: {event_id}\n"
+        f"Title: {title}\n"
+        f"Date: {event_date}\n"
+        f"Time: {start_time}-{end_time}"
+    )
+
+
+# ============================================================
+# FIND EVENT
+# ============================================================
+
+def find_event_by_query(
+    query,
+    vectorstore,
+    schedule_data
+):
+
+    results = vectorstore.similarity_search(
+        query,
+        k=5
+    )
+
+    if not results:
+        return None
+
+    candidate_ids = []
+
+    for document in results:
+
+        event_id = document.metadata.get(
+            "event_id"
+        )
+
+        if event_id:
+            candidate_ids.append(event_id)
+
+    candidates = [
+        event
+        for event in schedule_data
+        if event["id"] in candidate_ids
+    ]
+
+    if not candidates:
+        return None
+
+    return candidates[0]
+
+
+# ============================================================
+# UPDATE
+# ============================================================
+
+def update_schedule_event(
+    event_id,
+    schedule_data,
+    vectorstore,
+    title=None,
+    description=None,
+    event_type=None,
+    event_date=None,
+    start_time=None,
+    end_time=None,
+    location=None,
+    status=None
+):
+
+    event = next(
+        (
+            item
+            for item in schedule_data
+            if item["id"] == event_id
+        ),
+        None
+    )
+
+    if event is None:
+
+        return (
+            f"No event found with ID: "
+            f"{event_id}"
+        )
+
+    if event_date is not None:
+
+        if not validate_date(event_date):
+
+            return (
+                "Invalid date. "
+                "Use YYYY-MM-DD format."
+            )
+
+        event["date"] = event_date
+
+    if start_time is not None:
+
+        if not validate_time(start_time):
+
+            return (
+                "Invalid start time. "
+                "Use HH:MM format."
+            )
+
+        event["start_time"] = start_time
+
+    if end_time is not None:
+
+        if not validate_time(end_time):
+
+            return (
+                "Invalid end time. "
+                "Use HH:MM format."
+            )
+
+        event["end_time"] = end_time
+
+    if event["start_time"] >= event["end_time"]:
+
+        return (
+            "Start time must be earlier "
+            "than end time."
+        )
+
+    if title is not None:
+        event["title"] = title
+
+    if description is not None:
+        event["description"] = description
+
+    if event_type is not None:
+        event["event_type"] = event_type
+
+    if location is not None:
+        event["location"] = location
+
+    if status is not None:
+        event["status"] = status
+
+    sync_event_to_chroma(
+        vectorstore,
+        event
+    )
+
+    return (
+        f"Event updated successfully.\n"
+        f"Event ID: {event['id']}\n"
+        f"Title: {event['title']}\n"
+        f"Date: {event['date']}\n"
+        f"Time: {event['start_time']}-"
+        f"{event['end_time']}"
+    )
+
+
+# ============================================================
+# DELETE
+# ============================================================
+
+def delete_schedule_event(
+    event_id,
+    schedule_data,
+    vectorstore
+):
+
+    event = next(
+        (
+            item
+            for item in schedule_data
+            if item["id"] == event_id
+        ),
+        None
+    )
+
+    if event is None:
+
+        return (
+            f"No event found with ID: "
+            f"{event_id}"
+        )
+
+    schedule_data.remove(event)
+
+    vectorstore.delete(
+        ids=[event_id]
+    )
+
+    return (
+        f"Event deleted successfully.\n"
+        f"Event ID: {event_id}\n"
+        f"Title: {event['title']}"
+    )
+
+
+# ============================================================
+# UPDATE SCHEDULE TOOL
+# ============================================================
+
+@tool
+def update_schedule(
+    action: str,
+    event_id: str = None,
+    query: str = None,
+    title: str = None,
+    description: str = None,
+    event_type: str = None,
+    event_date: str = None,
+    start_time: str = None,
+    end_time: str = None,
+    location: str = None,
+    status: str = "scheduled"
+) -> str:
+    """
+    Add, update, or delete schedule entries.
+
+    ACTION:
+    ADD, UPDATE, or DELETE.
+
+    UPDATE and DELETE can use either event_id
+    or a natural-language query describing the event.
+    """
+
+    action = action.upper().strip()
+
+    # --------------------------------------------------------
+    # ADD
+    # --------------------------------------------------------
+
+    if action == "ADD":
+
+        if title is None:
+
+            return "ADD requires a title."
+
+        if event_date is None:
+
+            return "ADD requires an event date."
+
+        if start_time is None:
+
+            return "ADD requires a start time."
+
+        # Defaults for natural-language requests
+
+        if description is None:
+            description = (
+                f"Scheduled {event_type or 'event'}."
+            )
+
+        if event_type is None:
+            event_type = "meeting"
+
+        if location is None:
+            location = "Not specified"
+
+        # Default duration = 1 hour
+
+        if end_time is None:
+
+            start = datetime.strptime(
+                start_time,
+                "%H:%M"
+            )
+
+            end = start + timedelta(
+                hours=1
+            )
+
+            end_time = end.strftime(
+                "%H:%M"
+            )
+
+        return add_schedule_event(
+            title,
+            description,
+            event_type,
+            event_date,
+            start_time,
+            end_time,
+            location,
+            status
+        )
+
+    # --------------------------------------------------------
+    # UPDATE
+    # --------------------------------------------------------
+
+    if action == "UPDATE":
+
+        if event_id is None:
+
+            if query is None:
+
+                return (
+                    "UPDATE requires either "
+                    "event_id or query."
+                )
+
+            event = find_event_by_query(
+                query,
+                vectorstore,
+                schedule_data
+            )
+
+            if event is None:
+
+                return (
+                    "I could not find a "
+                    "matching schedule event."
+                )
+
+            event_id = event["id"]
+
+        return update_schedule_event(
+            event_id,
+            schedule_data,
+            vectorstore,
+            title,
+            description,
+            event_type,
+            event_date,
+            start_time,
+            end_time,
+            location,
+            status
+        )
+
+    # --------------------------------------------------------
+    # DELETE
+    # --------------------------------------------------------
+
+    if action == "DELETE":
+
+        if event_id is None:
+
+            if query is None:
+
+                return (
+                    "DELETE requires either "
+                    "event_id or query."
+                )
+
+            event = find_event_by_query(
+                query,
+                vectorstore,
+                schedule_data
+            )
+
+            if event is None:
+
+                return (
+                    "I could not find a "
+                    "matching schedule event."
+                )
+
+            event_id = event["id"]
+
+        return delete_schedule_event(
+            event_id,
+            schedule_data,
+            vectorstore
+        )
+
+    return (
+        "Invalid action. "
+        "Use ADD, UPDATE, or DELETE."
+    )
