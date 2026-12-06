@@ -2,15 +2,14 @@
   "evaluation": "Offline deterministic schedule-tool tests",
   "source_repository": "https://github.com/mahika74/agentic-rag-schedule-assistant",
   "source_tools_blob_before_patch": "b24836de7441838481942107c5d7cc2d0193fbff",
-  "test_cases": 21,
-  "passed": 21,
+  "test_cases": 23,
+  "passed": 23,
   "failed": 0,
   "deterministic_tool_case_pass_rate_pct": 100,
   "scope_limitations": [
     "No GOOGLE_API_KEY was configured; live Gemini inference and LLM tool-selection accuracy were not measured.",
     "LangChain @tool and Chroma synchronization were stubbed for offline execution.",
     "The similarity_search call contract was checked with a controlled fake store; actual Chroma/Gemini embedding Recall@K was not measured.",
-    "Timings are local deterministic tool-function timings, not deployed API or Gemini end-to-end latency.",
-    "Execution-time values are intentionally omitted because they do not represent meaningful user-perceived or deployed latency."
+    "No deployed API or Gemini end-to-end latency result is claimed."
   ]
 }
