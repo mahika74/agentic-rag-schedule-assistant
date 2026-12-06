@@ -6,12 +6,11 @@
   "passed": 21,
   "failed": 0,
   "deterministic_tool_case_pass_rate_pct": 100,
-  "median_local_tool_execution_ms": 0.0135,
-  "p95_local_tool_execution_ms": 0.0877,
   "scope_limitations": [
     "No GOOGLE_API_KEY was configured; live Gemini inference and LLM tool-selection accuracy were not measured.",
     "LangChain @tool and Chroma synchronization were stubbed for offline execution.",
     "The similarity_search call contract was checked with a controlled fake store; actual Chroma/Gemini embedding Recall@K was not measured.",
-    "Timings are local deterministic tool-function timings, not deployed API or Gemini end-to-end latency."
+    "Timings are local deterministic tool-function timings, not deployed API or Gemini end-to-end latency.",
+    "Execution-time values are intentionally omitted because they do not represent meaningful user-perceived or deployed latency."
   ]
 }
