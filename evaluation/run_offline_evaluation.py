@@ -139,6 +139,19 @@ def checks():
     def c21(d,s):
         o=tools.update_schedule(action="DELETE",query="Project Team Meeting")
         return "Event deleted successfully" in o and not any(x["id"]=="evt_today_meeting" for x in d) and s.last_k==5, o[:120]
+    def c22(d,s):
+        first, second = d[2], d[0]
+        s.docs = [
+            Document(event_doc(first), {"event_id": first["id"]}),
+            Document(event_doc(second), {"event_id": second["id"]})
+        ]
+        found = tools.find_event_by_query("ambiguous meeting", s, d)
+        return found is not None and found["id"] == first["id"], f"selected={found['id'] if found else None}; expected={first['id']}"
+    def c23(d,s):
+        item = next(x for x in d if x["id"] == "evt_today_meeting")
+        item["status"] = "completed"
+        out = tools.update_schedule(action="UPDATE", event_id="evt_today_meeting", title="Reviewed Meeting")
+        return "Event updated successfully" in out and item["status"] == "completed", f"status={item['status']}"
     names = [
         "today_schedule_retrieval","tomorrow_morning_filter","free_time_response",
         "empty_time_window","semantic_retrieval_handoff_contract","day_after_tomorrow_date_resolution",
@@ -146,9 +159,10 @@ def checks():
         "add_invalid_date_validation","add_invalid_time_validation","add_time_order_validation",
         "update_event_by_id","update_overlap_conflict_rejected_atomically","invalid_update_is_atomic",
         "delete_event_by_id","update_unknown_event_rejected","delete_unknown_event_rejected",
-        "update_missing_selector_validation","invalid_action_validation","delete_by_query_selection_contract"
+        "update_missing_selector_validation","invalid_action_validation","delete_by_query_selection_contract",
+        "query_resolution_preserves_vector_rank","update_preserves_existing_status"
     ]
-    return list(zip(names,[c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,c17,c18,c19,c20,c21]))
+    return list(zip(names,[c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,c17,c18,c19,c20,c21,c22,c23]))
 
 def main():
     rows=[]
