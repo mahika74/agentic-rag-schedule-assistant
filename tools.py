@@ -481,27 +481,18 @@ def find_event_by_query(
     if not results:
         return None
 
-    candidate_ids = []
-
-    for document in results:
-
-        event_id = document.metadata.get(
-            "event_id"
-        )
-
-        if event_id:
-            candidate_ids.append(event_id)
-
-    candidates = [
-        event
+    events_by_id = {
+        event["id"]: event
         for event in schedule_data
-        if event["id"] in candidate_ids
-    ]
+    }
 
-    if not candidates:
-        return None
+    # Preserve Chroma's relevance ranking when resolving a natural-language query.
+    for document in results:
+        event_id = document.metadata.get("event_id")
+        if event_id in events_by_id:
+            return events_by_id[event_id]
 
-    return candidates[0]
+    return None
 
 
 # ============================================================
@@ -661,7 +652,7 @@ def update_schedule(
     start_time: str = None,
     end_time: str = None,
     location: str = None,
-    status: str = "scheduled"
+    status: str = None
 ) -> str:
     """
     Add, update, or delete schedule entries.
@@ -731,7 +722,7 @@ def update_schedule(
             start_time,
             end_time,
             location,
-            status
+            status or "scheduled"
         )
 
     # --------------------------------------------------------
