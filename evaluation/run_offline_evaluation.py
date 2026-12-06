@@ -6,7 +6,7 @@ and the Chroma sync boundary are stubbed; this script does not call Gemini or
 claim to measure the quality of real vector embeddings.
 """
 from __future__ import annotations
-import json, statistics, sys, time, types
+import json, math, statistics, sys, time, types
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -18,8 +18,8 @@ lc = types.ModuleType("langchain_core")
 lc_tools = types.ModuleType("langchain_core.tools")
 lc_tools.tool = lambda fn: fn
 lc.tools = lc_tools
-sys.modules.setdefault("langchain_core", lc)
-sys.modules.setdefault("langchain_core.tools", lc_tools)
+sys.modules["langchain_core"] = lc
+sys.modules["langchain_core.tools"] = lc_tools
 
 rag = types.ModuleType("rag")
 def sync_event_to_chroma(store, event):
@@ -165,7 +165,7 @@ def main():
         print(("PASS" if ok else "FAIL"), name, (detail if not ok else ""))
     passed=sum(r["passed"] for r in rows)
     times=sorted(r["elapsed_ms"] for r in rows)
-    p95=times[max(0, int(0.95*len(times))-1)] if times else None
+    p95=times[max(0, math.ceil(0.95*len(times))-1)] if times else None
     result={
         "evaluation":"Offline deterministic schedule-tool tests",
         "source_repository":"https://github.com/mahika74/agentic-rag-schedule-assistant",
