@@ -18,14 +18,15 @@ def resolve_date_from_query(query: str):
     query_lower = query.lower()
     today = date.today()
 
+    # Match the longer phrase before "tomorrow", which is contained in it.
+    if re.search(r"\bday after tomorrow\b", query_lower):
+        return (today + timedelta(days=2)).isoformat()
+
     if re.search(r"\btoday\b", query_lower):
         return today.isoformat()
 
     if re.search(r"\btomorrow\b", query_lower):
         return (today + timedelta(days=1)).isoformat()
-
-    if re.search(r"\bday after tomorrow\b", query_lower):
-        return (today + timedelta(days=2)).isoformat()
 
     weekdays = {
         "monday": 0,
@@ -520,7 +521,12 @@ def update_schedule_event(
     location=None,
     status=None
 ):
+    """Update one event only after validating the complete proposed state.
 
+    Validation is performed before mutation so a rejected update cannot leave
+    the event partially changed. Updates are also checked against other
+    events on the proposed date to prevent schedule overlaps.
+    """
     event = next(
         (
             item
@@ -531,64 +537,59 @@ def update_schedule_event(
     )
 
     if event is None:
+        return f"No event found with ID: {event_id}"
 
+    new_date = event_date if event_date is not None else event["date"]
+    new_start = start_time if start_time is not None else event["start_time"]
+    new_end = end_time if end_time is not None else event["end_time"]
+
+    if event_date is not None and not validate_date(event_date):
+        return "Invalid date. Use YYYY-MM-DD format."
+
+    if start_time is not None and not validate_time(start_time):
+        return "Invalid start time. Use HH:MM format."
+
+    if end_time is not None and not validate_time(end_time):
+        return "Invalid end time. Use HH:MM format."
+
+    if new_start >= new_end:
+        return "Start time must be earlier than end time."
+
+    conflicts = [
+        other
+        for other in schedule_data
+        if (
+            other["id"] != event_id
+            and other["date"] == new_date
+            and other["start_time"] < new_end
+            and other["end_time"] > new_start
+        )
+    ]
+
+    if conflicts:
+        conflict_text = "\n".join(
+            f"- {format_event(other)}"
+            for other in conflicts
+        )
         return (
-            f"No event found with ID: "
-            f"{event_id}"
+            "Schedule conflict detected.\n\n"
+            "Existing event(s):\n"
+            f"{conflict_text}"
         )
 
-    if event_date is not None:
-
-        if not validate_date(event_date):
-
-            return (
-                "Invalid date. "
-                "Use YYYY-MM-DD format."
-            )
-
-        event["date"] = event_date
-
-    if start_time is not None:
-
-        if not validate_time(start_time):
-
-            return (
-                "Invalid start time. "
-                "Use HH:MM format."
-            )
-
-        event["start_time"] = start_time
-
-    if end_time is not None:
-
-        if not validate_time(end_time):
-
-            return (
-                "Invalid end time. "
-                "Use HH:MM format."
-            )
-
-        event["end_time"] = end_time
-
-    if event["start_time"] >= event["end_time"]:
-
-        return (
-            "Start time must be earlier "
-            "than end time."
-        )
+    # Commit the update only after all validation has passed.
+    event["date"] = new_date
+    event["start_time"] = new_start
+    event["end_time"] = new_end
 
     if title is not None:
         event["title"] = title
-
     if description is not None:
         event["description"] = description
-
     if event_type is not None:
         event["event_type"] = event_type
-
     if location is not None:
         event["location"] = location
-
     if status is not None:
         event["status"] = status
 
@@ -602,10 +603,8 @@ def update_schedule_event(
         f"Event ID: {event['id']}\n"
         f"Title: {event['title']}\n"
         f"Date: {event['date']}\n"
-        f"Time: {event['start_time']}-"
-        f"{event['end_time']}"
+        f"Time: {event['start_time']}-{event['end_time']}"
     )
-
 
 # ============================================================
 # DELETE
