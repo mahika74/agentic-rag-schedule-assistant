@@ -197,10 +197,20 @@ def invoke_case(case: dict[str, Any]) -> dict[str, Any]:
 
     mutation_ok = None
     if case.get("mutation") == "add":
-        mutation_ok = any(
-            event["id"] == "eval_added_event"
-            and event["title"] == "Resume Review Session"
-            for event in tools.schedule_data
+        expected_event = case["expected_event"]
+        target = next(
+            (
+                event for event in tools.schedule_data
+                if event["title"] == expected_event["title"]
+            ),
+            None,
+        )
+        mutation_ok = bool(
+            target
+            and all(
+                target[field] == value
+                for field, value in expected_event.items()
+            )
         )
     elif case.get("mutation") == "update":
         target = next(
@@ -228,6 +238,7 @@ def invoke_case(case: dict[str, Any]) -> dict[str, Any]:
         "tool_calls": calls,
         "tool_selection_correct": selection_ok,
         "expected_event_id": case.get("expected_event_id"),
+        "expected_event": case.get("expected_event"),
         "retrieval_hit_at_5": retrieval_hit,
         "mutation": case.get("mutation"),
         "mutation_succeeded": mutation_ok,
@@ -286,6 +297,12 @@ def main() -> int:
             ),
             "expected_tool": "update_schedule",
             "expected_action": "ADD",
+            "expected_event": {
+                "title": "Resume Review Session",
+                "date": (date.today() + timedelta(days=8)).isoformat(),
+                "start_time": "13:00",
+                "end_time": "14:00",
+            },
             "mutation": "add",
         },
         {
