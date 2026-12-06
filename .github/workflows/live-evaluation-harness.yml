@@ -1,0 +1,30 @@
+name: Live evaluation harness syntax check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "evaluation/run_live_gemini_chroma.py"
+      - "evaluation/README-live.md"
+      - ".github/workflows/live-evaluation-harness.yml"
+  push:
+    branches:
+      - "evaluation/live-gemini-chroma-benchmark"
+    paths:
+      - "evaluation/run_live_gemini_chroma.py"
+      - "evaluation/README-live.md"
+      - ".github/workflows/live-evaluation-harness.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile live evaluation script
+        run: python -m py_compile evaluation/run_live_gemini_chroma.py
