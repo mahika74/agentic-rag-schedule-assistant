@@ -1,0 +1,42 @@
+name: Agentic RAG Offline Evaluation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools.py"
+      - "evaluation/**"
+      - ".github/workflows/agentic-rag-offline-evaluation.yml"
+  push:
+    branches:
+      - "evaluation/agentic-rag-offline-benchmark"
+    paths:
+      - "tools.py"
+      - "evaluation/**"
+      - ".github/workflows/agentic-rag-offline-evaluation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tool-evaluation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run offline deterministic schedule-tool tests
+        run: python evaluation/run_offline_evaluation.py
+
+      - name: Upload machine-readable report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentic-rag-offline-evaluation
+          path: evaluation/offline_evaluation_results.json
+          if-no-files-found: warn
