@@ -1,0 +1,109 @@
+{
+  "evaluation": "Offline deterministic schedule-tool tests",
+  "source_repository": "https://github.com/mahika74/agentic-rag-schedule-assistant",
+  "source_tools_blob_before_patch": "b24836de7441838481942107c5d7cc2d0193fbff",
+  "test_cases": 23,
+  "passed": 23,
+  "failed": 0,
+  "deterministic_tool_case_pass_rate_pct": 100,
+  "scope_limitations": [
+    "No GOOGLE_API_KEY was configured; live Gemini inference and LLM tool-selection accuracy were not measured.",
+    "LangChain @tool and Chroma synchronization were stubbed for offline execution.",
+    "The similarity_search call contract was checked with a controlled fake store; actual Chroma/Gemini embedding Recall@K was not measured.",
+    "No deployed API or Gemini end-to-end latency result is claimed."
+  ],
+  "case_results": [
+    {
+      "case": "today_schedule_retrieval",
+      "passed": true
+    },
+    {
+      "case": "tomorrow_morning_filter",
+      "passed": true
+    },
+    {
+      "case": "free_time_response",
+      "passed": true
+    },
+    {
+      "case": "empty_time_window",
+      "passed": true
+    },
+    {
+      "case": "semantic_retrieval_handoff_contract",
+      "passed": true
+    },
+    {
+      "case": "day_after_tomorrow_date_resolution",
+      "passed": true
+    },
+    {
+      "case": "add_valid_event",
+      "passed": true
+    },
+    {
+      "case": "add_overlap_conflict_rejected",
+      "passed": true
+    },
+    {
+      "case": "add_missing_title_validation",
+      "passed": true
+    },
+    {
+      "case": "add_invalid_date_validation",
+      "passed": true
+    },
+    {
+      "case": "add_invalid_time_validation",
+      "passed": true
+    },
+    {
+      "case": "add_time_order_validation",
+      "passed": true
+    },
+    {
+      "case": "update_event_by_id",
+      "passed": true
+    },
+    {
+      "case": "update_overlap_conflict_rejected_atomically",
+      "passed": true
+    },
+    {
+      "case": "invalid_update_is_atomic",
+      "passed": true
+    },
+    {
+      "case": "delete_event_by_id",
+      "passed": true
+    },
+    {
+      "case": "update_unknown_event_rejected",
+      "passed": true
+    },
+    {
+      "case": "delete_unknown_event_rejected",
+      "passed": true
+    },
+    {
+      "case": "update_missing_selector_validation",
+      "passed": true
+    },
+    {
+      "case": "invalid_action_validation",
+      "passed": true
+    },
+    {
+      "case": "delete_by_query_selection_contract",
+      "passed": true
+    },
+    {
+      "case": "query_resolution_preserves_vector_rank",
+      "passed": true
+    },
+    {
+      "case": "update_preserves_existing_status",
+      "passed": true
+    }
+  ]
+}
