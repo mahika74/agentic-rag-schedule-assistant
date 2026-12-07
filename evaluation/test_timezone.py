@@ -21,6 +21,7 @@ rag_stub.sync_event_to_chroma = lambda _store, _event: None
 sys.modules.setdefault("rag", rag_stub)
 
 import tools
+import schedule_data
 from time_utils import local_today, normalize_timezone_name
 
 
@@ -187,6 +188,13 @@ class TimezoneScheduleTests(unittest.TestCase):
                 timezone_name="UTC",
             )
         self.assertIn("crosses midnight", result)
+
+
+    def test_seed_schedule_uses_session_local_date(self) -> None:
+        with patch("schedule_data.local_today", return_value=date(2026, 12, 7)):
+            seeded = schedule_data.create_schedule("Asia/Kolkata")
+        self.assertEqual(seeded[0]["date"], "2026-12-07")
+        self.assertEqual(seeded[-1]["date"], "2027-01-06")
 
 
 if __name__ == "__main__":
