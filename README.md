@@ -24,7 +24,7 @@ https://agentic-rag-schedule-assistant-r2cm.onrender.com/docs
 
 https://agentic-rag-schedule-assistant-r2cm.onrender.com/health
 
-The web application is the visitor-facing demo. Swagger is available separately for API exploration. Each browser session has an isolated schedule.
+The web application is the visitor-facing demo. Swagger is available separately for API exploration. Each browser session has an isolated schedule and a timezone captured on its first visit. Relative dates and event times are interpreted in that stored timezone.
 
 ---
 
@@ -39,6 +39,8 @@ The web application is the visitor-facing demo. Swagger is available separately 
 - 📅 Starts each browser with its own **30-day sample schedule**
 - 🔐 Isolates schedules using an opaque, HTTP-only browser-session cookie
 - 💾 Persists schedule changes in SQLite locally or PostgreSQL when `DATABASE_URL` is configured
+- 🌍 Resolves relative dates using the browser session's stored IANA timezone
+- 🧭 Gives Gemini the current local date/time so server UTC does not shift 'today' or 'tomorrow'
 - ➕ Add new schedule events
 - ✏️ Update existing events
 - 🗑️ Delete schedule events
@@ -548,6 +550,11 @@ agentic-rag-schedule-assistant/
 │   ├── schedule.png
 │   └── chat.png
 │
+├── evaluation/
+│   ├── run_offline_evaluation.py
+│   ├── test_database.py
+│   └── test_timezone.py
+│
 ├── .env.example
 ├── .gitignore
 ├── README.md
@@ -558,6 +565,12 @@ agentic-rag-schedule-assistant/
 ├── app.py
 │   └── FastAPI application and API endpoints
 │
+├── database.py
+│   └── SQLAlchemy persistence and browser-session isolation
+│
+├── time_utils.py
+│   └── IANA timezone validation and local date helpers
+│
 ├── rag.py
 │   └── Gemini embeddings and ChromaDB operations
 │
@@ -565,7 +578,7 @@ agentic-rag-schedule-assistant/
 │   └── get_schedule and update_schedule tools
 │
 ├── schedule_data.py
-│   └── 30-day sample schedule generation
+│   └── 30-day sample schedule generation in the session timezone
 │
 ├── schedule.json
 │   └── Sample schedule data
@@ -580,7 +593,7 @@ agentic-rag-schedule-assistant/
 
 ## Demo Data Notice
 
-Each browser receives a separate sample schedule, identified by an opaque HTTP-only cookie. Schedule changes are stored under that browser-session key. This is session isolation, **not account authentication**: there is no sign-in, no cross-device schedule sync, and clearing the cookie starts a new sample schedule. Do not enter personal or sensitive information.
+Each browser receives a separate sample schedule, identified by an opaque HTTP-only cookie. Schedule changes and the browser's IANA timezone are stored under that browser-session key. The timezone is captured when the session is first initialized and remains fixed for that session, so travelling or changing the device timezone does not silently shift existing event times. This is session isolation, **not account authentication**: there is no sign-in or cross-device schedule sync. Clearing the cookie starts a new sample schedule. Do not enter personal or sensitive information.
 
 ## 1. Clone the Repository
 
@@ -605,7 +618,7 @@ GOOGLE_API_KEY=your_gemini_api_key
 DATABASE_URL=sqlite:///./data/schedules.db
 ```
 
-The local SQLite database is created automatically. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database.
+The local SQLite database is created automatically. The app loads `.env` locally before initializing Gemini clients. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database. The browser sends its IANA timezone automatically; the first timezone for a session is retained in the database.
 
 > ⚠️ Never commit your actual API key to GitHub.
 
@@ -617,7 +630,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 
 ## 5. Open the Web Demo
 
-Open `http://localhost:8000` to use the schedule assistant interface.
+Open `http://localhost:8000` to use the schedule assistant interface. The web client automatically detects and sends the browser's IANA timezone; relative date queries use the timezone stored for that browser session.
 
 ## 6. Open Swagger API Documentation
 
@@ -627,9 +640,9 @@ Open `http://localhost:8000/docs` to inspect and test the REST API.
 
 # ☁️ Deployment
 
-The application is deployed as a **Python Web Service on Render**. The root URL serves the interactive web interface, while `/docs` exposes the API documentation and `/health` exposes the health check.
+The application is deployed as a **Python Web Service on Render**. The root URL serves the interactive web interface, while `/docs` exposes the API documentation and `/health` exposes the health check. The health response identifies the active database backend; `/schedule` also returns the stored session timezone and its current local date.
 
-**Persistence requirement:** Render services have an ephemeral filesystem by default. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service. Render's free Postgres databases expire after 30 days, so use a database plan/provider with a retention period that matches your needs.
+**Persistence requirement:** Render services have an ephemeral filesystem by default. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service. Render's free Postgres databases expire 30 days after creation and have no backups, so use a paid database or another persistent PostgreSQL provider for data you need to keep.
 
 ### Deployment Flow
 
@@ -661,13 +674,13 @@ uvicorn app:app --host 0.0.0.0 --port $PORT
 GOOGLE_API_KEY
 ```
 
-The Gemini API key is stored securely as a Render environment variable and is **not included in the repository**.
+The Gemini API key and database connection string are stored as Render environment variables and are **not included in the repository**.
 
 ---
 
 # ✅ Quality Checks
 
-GitHub Actions runs Python syntax checks, the deterministic offline schedule-tool evaluation, web-demo route and asset checks, and a JavaScript syntax check. The offline evaluation does not call Gemini or measure live Chroma retrieval quality; those limitations are recorded in the evaluation report.
+GitHub Actions runs Python syntax checks, the deterministic offline schedule-tool evaluation, database persistence and migration tests, timezone-boundary regression tests, web-demo route and asset checks, and a JavaScript syntax check. The offline evaluation does not call Gemini or measure live Chroma retrieval quality; those limitations are recorded in the evaluation report.
 
 ---
 
@@ -737,7 +750,6 @@ Potential extensions include:
 * 👥 Multi-user schedule management
 * 🧠 Long-term agent memory
 * 🔄 Recurring events
-* 🌍 Time-zone aware scheduling
 * 📊 Schedule analytics and productivity insights
 * 🗣️ Voice-based schedule interaction
 
