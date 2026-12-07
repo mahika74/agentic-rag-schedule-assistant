@@ -521,6 +521,17 @@ def update_schedule_event(
     if event is None:
         return f"No event found with ID: {event_id}"
 
+    if title is not None and (not isinstance(title, str) or not title.strip() or len(title.strip()) > 240):
+        return "Updated event title must be between 1 and 240 characters."
+    if description is not None and (not isinstance(description, str) or len(description) > 4000):
+        return "Updated event description must be 4000 characters or fewer."
+    if event_type is not None and (not isinstance(event_type, str) or not event_type.strip() or len(event_type) > 80):
+        return "Updated event type must be between 1 and 80 characters."
+    if location is not None and (not isinstance(location, str) or len(location) > 240):
+        return "Updated event location must be 240 characters or fewer."
+    if status is not None and (not isinstance(status, str) or not status.strip() or len(status) > 40):
+        return "Updated event status must be between 1 and 40 characters."
+
     new_date = event_date if event_date is not None else event["date"]
     new_start = start_time if start_time is not None else event["start_time"]
     new_end = end_time if end_time is not None else event["end_time"]
@@ -676,7 +687,13 @@ def update_schedule_logic(
                 start = datetime.strptime(start_time, "%H:%M")
             except ValueError:
                 return "Invalid start time. Use HH:MM format."
-            end_time = (start + timedelta(hours=1)).strftime("%H:%M")
+            end = start + timedelta(hours=1)
+            if end.date() != start.date():
+                return (
+                    "The default one-hour duration crosses midnight. "
+                    "Provide an end time before midnight or choose an earlier start time."
+                )
+            end_time = end.strftime("%H:%M")
 
         return add_schedule_event(
             title,
