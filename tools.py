@@ -355,8 +355,17 @@ def add_schedule_event(
     start_time,
     end_time,
     location,
-    status="scheduled"
+    status="scheduled",
+    schedule_data=None,
+    vectorstore=None,
 ):
+
+    # Preserve compatibility with the offline evaluator while allowing each
+    # live request to supply its own isolated schedule and Chroma collection.
+    if schedule_data is None:
+        schedule_data = globals().get("schedule_data", [])
+    if vectorstore is None:
+        vectorstore = globals().get("vectorstore")
 
     if not validate_date(event_date):
 
