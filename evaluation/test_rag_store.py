@@ -155,10 +155,6 @@ class ChromaPersistenceTests(unittest.TestCase):
             )
 
         self.assertEqual(set(visitor_b.state), {"event_2"})
-        self.assertNotIn(
-            (str(self.persist_dir.resolve()), "schedule_visitor_a"),
-            {},
-        )
         self.assertEqual(
             FAKE_COLLECTIONS[
                 (str(self.persist_dir.resolve()), "schedule_visitor_a")
