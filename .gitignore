@@ -5,3 +5,8 @@ __pycache__/
 venv/
 chroma_db/
 .ipynb_checkpoints/
+
+# Local schedule database files
+data/*.db
+data/*.db-shm
+data/*.db-wal

@@ -36,7 +36,7 @@ def event_to_document(event):
 # Create ChromaDB
 # ------------------------------------------------------------
 
-def create_vectorstore(schedule_data):
+def create_vectorstore(schedule_data, collection_name="schedule_assistant"):
 
     documents = [
         event_to_document(event)
@@ -63,14 +63,14 @@ def create_vectorstore(schedule_data):
     ]
 
     vectorstore = Chroma(
-        collection_name="schedule_assistant",
+        collection_name=collection_name,
         embedding_function=embeddings
     )
 
     # Prevent duplicate insertion if the collection already exists.
     existing_count = vectorstore._collection.count()
 
-    if existing_count == 0:
+    if existing_count == 0 and documents:
 
         vectorstore.add_texts(
             texts=documents,
