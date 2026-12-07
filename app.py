@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+from dotenv import load_dotenv
+
+# Load local .env before importing modules that initialize Gemini clients.
+load_dotenv()
+
 import hashlib
 import secrets
 from pathlib import Path
@@ -13,6 +18,7 @@ from agent import run_agent
 from database import ScheduleRepository
 from rag import create_vectorstore
 from schedule_data import create_schedule
+from time_utils import local_today, normalize_timezone_name
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -70,10 +76,20 @@ def get_session_identity(request: Request, response: Response) -> tuple[str, str
     return token, session_key
 
 
-def load_session_schedule(request: Request, response: Response) -> tuple[str, list[dict]]:
+def load_session_schedule(
+    request: Request,
+    response: Response,
+) -> tuple[str, list[dict], str]:
     _token, session_key = get_session_identity(request, response)
-    schedule = repository.load_or_create_schedule(session_key, create_schedule)
-    return session_key, schedule
+    browser_timezone = normalize_timezone_name(
+        request.headers.get("x-timezone", "UTC")
+    )
+    schedule, session_timezone = repository.load_or_create_schedule(
+        session_key,
+        lambda: create_schedule(browser_timezone),
+        timezone_name=browser_timezone,
+    )
+    return session_key, schedule, session_timezone
 
 
 def session_vectorstore(session_key: str, schedule: list[dict]):
@@ -99,18 +115,20 @@ def health():
 
 @app.get("/schedule")
 def get_all_schedule(request: Request, response: Response):
-    session_key, schedule = load_session_schedule(request, response)
+    session_key, schedule, timezone_name = load_session_schedule(request, response)
     return {
         "count": len(schedule),
         "events": schedule,
         "scope": "browser-session",
         "storage": repository.backend,
+        "timezone": timezone_name,
+        "local_date": local_today(timezone_name).isoformat(),
     }
 
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: Request, response: Response, payload: ChatRequest):
-    session_key, schedule = load_session_schedule(request, response)
+    session_key, schedule, timezone_name = load_session_schedule(request, response)
     vectorstore = session_vectorstore(session_key, schedule)
 
     # The agent's tools are constructed around this visitor's schedule and
@@ -119,6 +137,7 @@ def chat(request: Request, response: Response, payload: ChatRequest):
         payload.message,
         schedule_data=schedule,
         vectorstore=vectorstore,
+        timezone_name=timezone_name,
     )
 
     repository.save_schedule(session_key, schedule)
