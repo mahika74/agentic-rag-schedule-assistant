@@ -24,7 +24,7 @@ https://agentic-rag-schedule-assistant-r2cm.onrender.com/docs
 
 https://agentic-rag-schedule-assistant-r2cm.onrender.com/health
 
-The web application is the visitor-facing demo. Swagger is available separately for API exploration.
+The web application is the visitor-facing demo. Swagger is available separately for API exploration. Each browser session has an isolated schedule.
 
 ---
 
@@ -36,7 +36,9 @@ The web application is the visitor-facing demo. Swagger is available separately 
 - 🛠️ Two agent tools:
   - `get_schedule`
   - `update_schedule`
-- 📅 Manages a **30-day sample schedule**
+- 📅 Starts each browser with its own **30-day sample schedule**
+- 🔐 Isolates schedules using an opaque, HTTP-only browser-session cookie
+- 💾 Persists schedule changes in SQLite locally or PostgreSQL when `DATABASE_URL` is configured
 - ➕ Add new schedule events
 - ✏️ Update existing events
 - 🗑️ Delete schedule events
@@ -578,7 +580,7 @@ agentic-rag-schedule-assistant/
 
 ## Demo Data Notice
 
-The deployed demo uses a shared in-memory sample schedule. Changes made through the public demo can be visible to other visitors and are not permanently stored; they may be lost when the service restarts. Do not enter personal or sensitive information.
+Each browser receives a separate sample schedule, identified by an opaque HTTP-only cookie. Schedule changes are stored under that browser-session key. This is session isolation, **not account authentication**: there is no sign-in, no cross-device schedule sync, and clearing the cookie starts a new sample schedule. Do not enter personal or sensitive information.
 
 ## 1. Clone the Repository
 
@@ -596,11 +598,14 @@ pip install -r requirements.txt
 
 ## 3. Configure the Gemini API Key
 
-Create an environment variable:
+Create a `.env` file using the example values:
 
 ```text
 GOOGLE_API_KEY=your_gemini_api_key
+DATABASE_URL=sqlite:///./data/schedules.db
 ```
+
+The local SQLite database is created automatically. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database.
 
 > ⚠️ Never commit your actual API key to GitHub.
 
@@ -623,6 +628,8 @@ Open `http://localhost:8000/docs` to inspect and test the REST API.
 # ☁️ Deployment
 
 The application is deployed as a **Python Web Service on Render**. The root URL serves the interactive web interface, while `/docs` exposes the API documentation and `/health` exposes the health check.
+
+**Persistence requirement:** Render services have an ephemeral filesystem by default. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service.
 
 ### Deployment Flow
 
