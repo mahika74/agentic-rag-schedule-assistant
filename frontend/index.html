@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="An agentic RAG schedule assistant powered by Gemini, LangGraph, ChromaDB and FastAPI.">
+  <title>Agentic RAG Schedule Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell" id="overview">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Agentic RAG Schedule Assistant home">
+        <span class="brand-mark">A</span>
+        <span class="brand-copy">
+          <strong>ScheduleAI</strong>
+          <small>AGENTIC RAG ASSISTANT</small>
+        </span>
+      </a>
+
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="nav-link active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
+        <a class="nav-link" href="#schedule"><span class="nav-icon">▦</span> Schedule</a>
+        <a class="nav-link" href="/docs" target="_blank" rel="noopener"><span class="nav-icon">↗</span> API documentation</a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="demo-note">
+          <span class="demo-dot"></span>
+          <div>
+            <strong>Demo workspace</strong>
+            <p>Uses a shared sample schedule. Do not enter private information.</p>
+          </div>
+        </div>
+        <div class="sidebar-caption">POWERED BY GEMINI · LANGGRAPH · CHROMA</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">YOUR PERSONAL SCHEDULING COPILOT</div>
+          <h1>Make time for what matters.</h1>
+          <p class="page-subtitle">Ask in plain language. Your AI assistant can find, add, update, and remove schedule events.</p>
+        </div>
+        <div class="connection-pill" id="api-status" role="status">
+          <span class="status-dot"></span>
+          <span>Connecting to API…</span>
+        </div>
+      </header>
+
+      <section class="stats-grid" aria-label="Schedule summary">
+        <article class="stat-card">
+          <div class="stat-label">SCHEDULED EVENTS</div>
+          <div class="stat-value" id="stat-total">—</div>
+          <div class="stat-foot">In the sample workspace</div>
+          <span class="stat-symbol">▦</span>
+        </article>
+        <article class="stat-card">
+          <div class="stat-label">TODAY</div>
+          <div class="stat-value" id="stat-today">—</div>
+          <div class="stat-foot">Events on today's date</div>
+          <span class="stat-symbol">◷</span>
+        </article>
+        <article class="stat-card next-stat">
+          <div class="stat-label">NEXT UPCOMING</div>
+          <div class="stat-value next-value" id="stat-next">Loading…</div>
+          <div class="stat-foot" id="stat-next-time">From your sample schedule</div>
+          <span class="stat-symbol">→</span>
+        </article>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="panel assistant-panel" aria-labelledby="assistant-title">
+          <div class="panel-heading">
+            <div class="assistant-heading">
+              <span class="assistant-avatar">✦</span>
+              <div>
+                <div class="panel-kicker">AI ASSISTANT</div>
+                <h2 id="assistant-title">Schedule conversation</h2>
+              </div>
+            </div>
+            <span class="live-label"><span></span> READY</span>
+          </div>
+
+          <div class="chat-messages" id="chat-messages" aria-live="polite" aria-relevant="additions">
+            <div class="welcome-message">
+              <div class="welcome-orb">✦</div>
+              <h3>Hi! What would you like to plan?</h3>
+              <p>I can look up your schedule, check availability, or make changes using natural language.</p>
+              <div class="suggestion-label">TRY ASKING</div>
+              <div class="suggestion-grid">
+                <button class="suggestion" type="button" data-prompt="What do I have scheduled today?">What is on my schedule today?</button>
+                <button class="suggestion" type="button" data-prompt="Am I free tomorrow afternoon?">Am I free tomorrow afternoon?</button>
+                <button class="suggestion" type="button" data-prompt="When is my next workshop?">When is my next workshop?</button>
+                <button class="suggestion" type="button" data-prompt="Add a project review tomorrow at 3 PM.">Add a project review</button>
+              </div>
+            </div>
+          </div>
+
+          <form class="chat-form" id="chat-form">
+            <label class="sr-only" for="message-input">Ask your schedule assistant</label>
+            <input id="message-input" name="message" type="text" maxlength="1000" autocomplete="off" placeholder="Ask about your schedule…" required>
+            <button class="send-button" id="send-button" type="submit" aria-label="Send message">
+              <span>Send</span><span aria-hidden="true">↑</span>
+            </button>
+          </form>
+          <div class="chat-footnote">The assistant uses Gemini tool calling, LangGraph, and schedule retrieval.</div>
+        </section>
+
+        <section class="panel schedule-panel" id="schedule" aria-labelledby="schedule-title">
+          <div class="panel-heading schedule-heading">
+            <div>
+              <div class="panel-kicker">YOUR NEXT 30 DAYS</div>
+              <h2 id="schedule-title">Upcoming schedule</h2>
+            </div>
+            <button class="refresh-button" id="refresh-button" type="button" aria-label="Refresh schedule">↻</button>
+          </div>
+          <div class="schedule-meta">
+            <span class="calendar-icon">▦</span>
+            <span id="schedule-meta-text">Loading sample events…</span>
+          </div>
+          <div class="event-list" id="event-list">
+            <div class="empty-state">Loading your schedule…</div>
+          </div>
+          <div class="schedule-footer">
+            <span class="footer-dot"></span>
+            <span>Sample data · Changes are not permanently stored</span>
+          </div>
+        </section>
+      </div>
+
+      <footer class="page-footer">
+        <span>Agentic RAG Schedule Assistant</span>
+        <span>Gemini · LangGraph · ChromaDB · FastAPI</span>
+      </footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
