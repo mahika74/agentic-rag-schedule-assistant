@@ -10,6 +10,7 @@ APP = ROOT / "app.py"
 HTML = ROOT / "frontend" / "index.html"
 CSS = ROOT / "frontend" / "styles.css"
 JS = ROOT / "frontend" / "app.js"
+DATABASE = ROOT / "database.py"
 
 
 def check(condition: bool, message: str) -> None:
@@ -41,7 +42,7 @@ def collect_routes(tree: ast.AST) -> dict[tuple[str, str], ast.FunctionDef]:
 
 
 def main() -> int:
-    for path in (APP, HTML, CSS, JS):
+    for path in (APP, HTML, CSS, JS, DATABASE):
         check(path.is_file(), f"{path.relative_to(ROOT)} exists")
 
     app_source = APP.read_text(encoding="utf-8")
@@ -60,6 +61,16 @@ def main() -> int:
     check(("POST", "/chat") in routes, "POST /chat remains available")
     check('"/static"' in app_source and "StaticFiles" in app_source,
           "frontend assets are served from /static")
+    check("get_session_identity" in app_source and "set_cookie" in app_source,
+          "API assigns an opaque browser-session cookie")
+    check("httponly=True" in app_source and "samesite=\"lax\"" in app_source,
+          "session cookie uses HttpOnly and SameSite=Lax")
+    check("repository.load_or_create_schedule" in app_source and "repository.save_schedule" in app_source,
+          "API loads and saves schedules through the database repository")
+    check("session_vectorstore" in app_source and "collection_name=f\"schedule_{suffix}\"" in app_source,
+          "RAG collection is scoped to the visitor session")
+    check("DATABASE_URL" in DATABASE.read_text(encoding="utf-8"),
+          "database supports an environment-configured connection URL")
 
     check('href="/static/styles.css"' in html_source,
           "HTML loads the local stylesheet")
