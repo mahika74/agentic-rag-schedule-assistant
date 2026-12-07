@@ -70,7 +70,7 @@ def create_vectorstore(schedule_data, collection_name="schedule_assistant"):
     # Prevent duplicate insertion if the collection already exists.
     existing_count = vectorstore._collection.count()
 
-    if existing_count == 0:
+    if existing_count == 0 and documents:
 
         vectorstore.add_texts(
             texts=documents,
