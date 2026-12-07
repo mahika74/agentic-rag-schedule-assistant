@@ -213,5 +213,17 @@ class TimezoneScheduleTests(unittest.TestCase):
         )
 
 
+    def test_next_friday_from_tuesday_is_this_week_not_two_weeks_away(self) -> None:
+        tuesday = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            tools.resolve_date_from_query("next Friday", "UTC", now=tuesday),
+            "2026-12-11",
+        )
+        self.assertEqual(
+            tools.resolve_date_from_query("this Friday", "UTC", now=tuesday),
+            "2026-12-11",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
