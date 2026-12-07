@@ -13,7 +13,6 @@ from agent import run_agent
 from database import ScheduleRepository
 from rag import create_vectorstore
 from schedule_data import create_schedule
-from tools import schedule_data as legacy_schedule_data, vectorstore as legacy_vectorstore
 
 
 BASE_DIR = Path(__file__).resolve().parent
