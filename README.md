@@ -6,19 +6,25 @@ The **Agentic RAG Schedule Assistant** is an AI-powered scheduling system that u
 
 The system supports **adding, updating, deleting, and retrieving schedule events** such as meetings, workshops, tasks, appointments, classes, deadlines, and project activities.
 
-The application is deployed as a **REST API on Render** with an interactive **Swagger/OpenAPI interface**.
+The application is deployed on Render as an interactive **web demo** backed by a **FastAPI REST API** and an interactive **Swagger/OpenAPI interface**.
 
 ---
 
 ## 🌐 Live Demo
 
-### 🚀 Deployed API
+### 🚀 Interactive Web Application
 
 https://agentic-rag-schedule-assistant-r2cm.onrender.com
 
 ### 📖 Interactive API Documentation
 
 https://agentic-rag-schedule-assistant-r2cm.onrender.com/docs
+
+### 🩺 API Health Check
+
+https://agentic-rag-schedule-assistant-r2cm.onrender.com/health
+
+The web application is the visitor-facing demo. Swagger is available separately for API exploration.
 
 ---
 
@@ -421,8 +427,8 @@ The application is exposed through **FastAPI**.
 
 | Endpoint    | Method | Description                            |
 | ----------- | ------ | -------------------------------------- |
-| `/`         | GET    | Application status                     |
-| `/health`   | GET    | Health check                           |
+| `/`         | GET    | Interactive web application            |
+| `/health`   | GET    | API health check                       |
 | `/schedule` | GET    | Retrieve the complete schedule         |
 | `/chat`     | POST   | Send natural-language schedule queries |
 | `/docs`     | GET    | Interactive Swagger documentation      |
@@ -530,6 +536,11 @@ The `/chat` endpoint allows users to interact with the schedule assistant using 
 ```text
 agentic-rag-schedule-assistant/
 │
+├── frontend/
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+│
 ├── screenshots/
 │   ├── swagger.png
 │   ├── schedule.png
@@ -565,6 +576,10 @@ agentic-rag-schedule-assistant/
 
 # 🚀 Running Locally
 
+## Demo Data Notice
+
+The deployed demo uses a shared in-memory sample schedule. Changes made through the public demo can be visible to other visitors and are not permanently stored; they may be lost when the service restarts. Do not enter personal or sensitive information.
+
 ## 1. Clone the Repository
 
 ```bash
@@ -595,21 +610,19 @@ GOOGLE_API_KEY=your_gemini_api_key
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
-## 5. Open Swagger
+## 5. Open the Web Demo
 
-Open:
+Open `http://localhost:8000` to use the schedule assistant interface.
 
-```text
-http://localhost:8000/docs
-```
+## 6. Open Swagger API Documentation
 
-You can then test all available API endpoints through the Swagger interface.
+Open `http://localhost:8000/docs` to inspect and test the REST API.
 
 ---
 
 # ☁️ Deployment
 
-The application is deployed as a **Python Web Service on Render**.
+The application is deployed as a **Python Web Service on Render**. The root URL serves the interactive web interface, while `/docs` exposes the API documentation and `/health` exposes the health check.
 
 ### Deployment Flow
 
@@ -709,7 +722,6 @@ Potential extensions include:
 * 🗄️ Persistent production database
 * 📆 Google Calendar integration
 * 🔔 Automated reminders and notifications
-* 🌐 Interactive frontend calendar interface
 * 👥 Multi-user schedule management
 * 🧠 Long-term agent memory
 * 🔄 Recurring events
