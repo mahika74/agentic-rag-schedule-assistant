@@ -637,7 +637,101 @@ def delete_schedule_event(
 
 
 # ============================================================
-# UPDATE SCHEDULE TOOL
+# SESSION-SCOPED SCHEDULE UPDATE LOGIC
+# ============================================================
+
+def update_schedule_logic(
+    action: str,
+    schedule_data: list[dict],
+    vectorstore,
+    event_id: str = None,
+    query: str = None,
+    title: str = None,
+    description: str = None,
+    event_type: str = None,
+    event_date: str = None,
+    start_time: str = None,
+    end_time: str = None,
+    location: str = None,
+    status: str = None
+) -> str:
+    """Add, update, or delete events for the supplied visitor schedule."""
+    action = action.upper().strip()
+
+    if action == "ADD":
+        if title is None:
+            return "ADD requires a title."
+        if event_date is None:
+            return "ADD requires an event date."
+        if start_time is None:
+            return "ADD requires a start time."
+
+        if description is None:
+            description = f"Scheduled {event_type or 'event'}."
+        if event_type is None:
+            event_type = "meeting"
+        if location is None:
+            location = "Not specified"
+
+        if end_time is None:
+            try:
+                start = datetime.strptime(start_time, "%H:%M")
+            except ValueError:
+                return "Invalid start time. Use HH:MM format."
+            end_time = (start + timedelta(hours=1)).strftime("%H:%M")
+
+        return add_schedule_event(
+            title,
+            description,
+            event_type,
+            event_date,
+            start_time,
+            end_time,
+            location,
+            status or "scheduled",
+            schedule_data=schedule_data,
+            vectorstore=vectorstore,
+        )
+
+    if action == "UPDATE":
+        if event_id is None:
+            if query is None:
+                return "UPDATE requires either event_id or query."
+            event = find_event_by_query(query, vectorstore, schedule_data)
+            if event is None:
+                return "I could not find a matching schedule event."
+            event_id = event["id"]
+
+        return update_schedule_event(
+            event_id,
+            schedule_data,
+            vectorstore,
+            title,
+            description,
+            event_type,
+            event_date,
+            start_time,
+            end_time,
+            location,
+            status,
+        )
+
+    if action == "DELETE":
+        if event_id is None:
+            if query is None:
+                return "DELETE requires either event_id or query."
+            event = find_event_by_query(query, vectorstore, schedule_data)
+            if event is None:
+                return "I could not find a matching schedule event."
+            event_id = event["id"]
+
+        return delete_schedule_event(event_id, schedule_data, vectorstore)
+
+    return "Invalid action. Use ADD, UPDATE, or DELETE."
+
+
+# ============================================================
+# LEGACY TOOL WRAPPER FOR OFFLINE EVALUATION / DIRECT USE
 # ============================================================
 
 @tool
@@ -654,158 +748,19 @@ def update_schedule(
     location: str = None,
     status: str = None
 ) -> str:
-    """
-    Add, update, or delete schedule entries.
-
-    ACTION:
-    ADD, UPDATE, or DELETE.
-
-    UPDATE and DELETE can use either event_id
-    or a natural-language query describing the event.
-    """
-
-    action = action.upper().strip()
-
-    # --------------------------------------------------------
-    # ADD
-    # --------------------------------------------------------
-
-    if action == "ADD":
-
-        if title is None:
-
-            return "ADD requires a title."
-
-        if event_date is None:
-
-            return "ADD requires an event date."
-
-        if start_time is None:
-
-            return "ADD requires a start time."
-
-        # Defaults for natural-language requests
-
-        if description is None:
-            description = (
-                f"Scheduled {event_type or 'event'}."
-            )
-
-        if event_type is None:
-            event_type = "meeting"
-
-        if location is None:
-            location = "Not specified"
-
-        # Default duration = 1 hour
-
-        if end_time is None:
-
-            start = datetime.strptime(
-                start_time,
-                "%H:%M"
-            )
-
-            end = start + timedelta(
-                hours=1
-            )
-
-            end_time = end.strftime(
-                "%H:%M"
-            )
-
-        return add_schedule_event(
-            title,
-            description,
-            event_type,
-            event_date,
-            start_time,
-            end_time,
-            location,
-            status or "scheduled"
-        )
-
-    # --------------------------------------------------------
-    # UPDATE
-    # --------------------------------------------------------
-
-    if action == "UPDATE":
-
-        if event_id is None:
-
-            if query is None:
-
-                return (
-                    "UPDATE requires either "
-                    "event_id or query."
-                )
-
-            event = find_event_by_query(
-                query,
-                vectorstore,
-                schedule_data
-            )
-
-            if event is None:
-
-                return (
-                    "I could not find a "
-                    "matching schedule event."
-                )
-
-            event_id = event["id"]
-
-        return update_schedule_event(
-            event_id,
-            schedule_data,
-            vectorstore,
-            title,
-            description,
-            event_type,
-            event_date,
-            start_time,
-            end_time,
-            location,
-            status
-        )
-
-    # --------------------------------------------------------
-    # DELETE
-    # --------------------------------------------------------
-
-    if action == "DELETE":
-
-        if event_id is None:
-
-            if query is None:
-
-                return (
-                    "DELETE requires either "
-                    "event_id or query."
-                )
-
-            event = find_event_by_query(
-                query,
-                vectorstore,
-                schedule_data
-            )
-
-            if event is None:
-
-                return (
-                    "I could not find a "
-                    "matching schedule event."
-                )
-
-            event_id = event["id"]
-
-        return delete_schedule_event(
-            event_id,
-            schedule_data,
-            vectorstore
-        )
-
-    return (
-        "Invalid action. "
-        "Use ADD, UPDATE, or DELETE."
+    """Add, update, or delete entries in the currently bound sample schedule."""
+    return update_schedule_logic(
+        action=action,
+        schedule_data=schedule_data,
+        vectorstore=vectorstore,
+        event_id=event_id,
+        query=query,
+        title=title,
+        description=description,
+        event_type=event_type,
+        event_date=event_date,
+        start_time=start_time,
+        end_time=end_time,
+        location=location,
+        status=status,
     )
