@@ -91,7 +91,7 @@ function renderEvents(events) {
   });
 
   const active = sorted.filter((event) => String(event.status || "").toLowerCase() !== "cancelled");
-  $("#schedule-meta-text").textContent = active.length + " active sample events";
+  $("#schedule-meta-text").textContent = active.length + " active events in this browser session";
 
   if (active.length === 0) {
     const empty = document.createElement("div");
