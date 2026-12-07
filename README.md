@@ -529,6 +529,7 @@ The `/chat` endpoint allows users to interact with the schedule assistant using 
 | **RAG**           | Retrieval of relevant schedule context             |
 | **FastAPI**       | REST API framework                                 |
 | **Pydantic**      | Request and response validation                    |
+| **Python ZoneInfo** | IANA timezone-aware date resolution                 |
 | **Uvicorn**       | ASGI server                                        |
 | **Render**        | Cloud deployment                                   |
 | **GitHub**        | Version control and source management              |
@@ -611,14 +612,14 @@ pip install -r requirements.txt
 
 ## 3. Configure the Gemini API Key
 
-Create a `.env` file using the example values:
+Create a `.env` file using the example values (the project loads this file before initializing Gemini):
 
 ```text
 GOOGLE_API_KEY=your_gemini_api_key
 DATABASE_URL=sqlite:///./data/schedules.db
 ```
 
-The local SQLite database is created automatically. The app loads `.env` locally before initializing Gemini clients. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database. The browser sends its IANA timezone automatically; the first timezone for a session is retained in the database.
+The local SQLite database is created automatically. The app loads `.env` locally before initializing Gemini clients. `tzdata` supplies the IANA timezone database on Windows. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database. The browser sends its IANA timezone automatically; the first timezone for a session is retained in the database. Relative weekday phrases distinguish `this Friday` from `next Friday`. Events must start and end on the same calendar day; overnight events are not supported.
 
 > ⚠️ Never commit your actual API key to GitHub.
 
@@ -668,11 +669,14 @@ Public REST API
 uvicorn app:app --host 0.0.0.0 --port $PORT
 ```
 
-### Required Environment Variable
+### Required Environment Variables
 
 ```text
 GOOGLE_API_KEY
+DATABASE_URL
 ```
+
+After deployment, the `/health` endpoint should report `storage: "postgresql"`. If it reports `sqlite`, the Render `DATABASE_URL` has not been configured.
 
 The Gemini API key and database connection string are stored as Render environment variables and are **not included in the repository**.
 
@@ -690,7 +694,7 @@ The project follows basic credential-management practices:
 
 * API keys are not hard-coded in application source files.
 * `.env` is excluded using `.gitignore`.
-* `.env.example` contains only a placeholder.
+* `.env.example` contains placeholders and a local SQLite default; it does not contain live credentials.
 * Production credentials are configured through Render environment variables.
 * Sensitive credentials are not committed to GitHub.
 

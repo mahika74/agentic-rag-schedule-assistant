@@ -58,8 +58,11 @@ def resolve_date_from_query(
     for day_name, target_weekday in weekdays.items():
         if re.search(rf"\b{day_name}\b", query_lower):
             days_ahead = (target_weekday - today.weekday()) % 7
-            if days_ahead == 0:
-                days_ahead = 7
+            next_week_match = re.search(rf"\bnext\s+{day_name}\b", query_lower)
+            # "this Friday" and bare "Friday" include today when today is Friday.
+            # "next Friday" always means the following week's Friday.
+            if next_week_match:
+                days_ahead = days_ahead + 7
             return (today + timedelta(days=days_ahead)).isoformat()
 
     month_pattern = (
