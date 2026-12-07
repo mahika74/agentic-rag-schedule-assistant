@@ -10,3 +10,6 @@ chroma_db/
 data/*.db
 data/*.db-shm
 data/*.db-wal
+
+# Local Chroma vector index
+data/chroma/

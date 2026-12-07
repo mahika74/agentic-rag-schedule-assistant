@@ -1,4 +1,6 @@
 import hashlib
+import os
+from pathlib import Path
 
 from langchain_chroma import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
@@ -55,9 +57,18 @@ def event_metadata(event) -> dict:
 # ------------------------------------------------------------
 
 def create_vectorstore(schedule_data, collection_name="schedule_assistant"):
+    # Keep the local index across requests within the same runtime. On Render,
+    # this directory is ephemeral, so a service restart clears it and the SQL
+    # schedule is used to rebuild the index on the next chat request.
+    persist_directory = Path(
+        os.getenv("CHROMA_PERSIST_DIRECTORY", "data/chroma")
+    ).expanduser().resolve()
+    persist_directory.mkdir(parents=True, exist_ok=True)
+
     vectorstore = Chroma(
         collection_name=collection_name,
         embedding_function=embeddings,
+        persist_directory=str(persist_directory),
     )
 
     # The relational database is the source of truth. Reconcile Chroma on
