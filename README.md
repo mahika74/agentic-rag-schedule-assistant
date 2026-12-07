@@ -39,6 +39,7 @@ The web application is the visitor-facing demo. Swagger is available separately 
 - 📅 Starts each browser with its own **30-day sample schedule**
 - 🔐 Isolates schedules using an opaque, HTTP-only browser-session cookie
 - 💾 Persists schedule changes in SQLite locally or PostgreSQL when `DATABASE_URL` is configured
+- 🧠 Retains a persistent, session-scoped Chroma index across requests; rebuilds it from SQL after service restarts
 - 🌍 Resolves relative dates using the browser session's stored IANA timezone
 - 🧭 Gives Gemini the current local date/time so server UTC does not shift 'today' or 'tomorrow'
 - ➕ Add new schedule events
@@ -619,7 +620,7 @@ GOOGLE_API_KEY=your_gemini_api_key
 DATABASE_URL=sqlite:///./data/schedules.db
 ```
 
-The local SQLite database is created automatically. The app loads `.env` locally before initializing Gemini clients. `tzdata` supplies the IANA timezone database on Windows. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database. The browser sends its IANA timezone automatically; the first timezone for a session is retained in the database. Relative weekday phrases distinguish `this Friday` from `next Friday`. Events must start and end on the same calendar day; overnight events are not supported.
+The local SQLite database and Chroma index are created automatically. `CHROMA_PERSIST_DIRECTORY` controls the local vector-index path. The app loads `.env` locally before initializing Gemini clients. `tzdata` supplies the IANA timezone database on Windows. In a cloud deployment with an ephemeral filesystem, configure `DATABASE_URL` to point to a persistent PostgreSQL database. The browser sends its IANA timezone automatically; the first timezone for a session is retained in the database. Relative weekday phrases distinguish `this Friday` from `next Friday`. Events must start and end on the same calendar day; overnight events are not supported.
 
 > ⚠️ Never commit your actual API key to GitHub.
 
@@ -643,7 +644,7 @@ Open `http://localhost:8000/docs` to inspect and test the REST API.
 
 The application is deployed as a **Python Web Service on Render**. The root URL serves the interactive web interface, while `/docs` exposes the API documentation and `/health` exposes the health check. The health response identifies the active database backend; `/schedule` also returns the stored session timezone and its current local date.
 
-**Persistence requirement:** Render services have an ephemeral filesystem by default. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service. Render's free Postgres databases expire 30 days after creation and have no backups, so use a paid database or another persistent PostgreSQL provider for data you need to keep.
+**Persistence requirement:** Render services have an ephemeral filesystem by default. The Chroma index is a cache and will be rebuilt from the PostgreSQL schedule after a Render restart or redeploy. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service. Render's free Postgres databases expire 30 days after creation and have no backups, so use a paid database or another persistent PostgreSQL provider for data you need to keep.
 
 ### Deployment Flow
 
@@ -684,7 +685,7 @@ The Gemini API key and database connection string are stored as Render environme
 
 # ✅ Quality Checks
 
-GitHub Actions runs Python syntax checks, the deterministic offline schedule-tool evaluation, database persistence and migration tests, timezone-boundary regression tests, web-demo route and asset checks, and a JavaScript syntax check. The offline evaluation does not call Gemini or measure live Chroma retrieval quality; those limitations are recorded in the evaluation report.
+GitHub Actions runs Python syntax checks, the deterministic offline schedule-tool evaluation, database persistence and migration tests, timezone-boundary regression tests, persistent Chroma reconciliation tests, web-demo route and asset checks, and a JavaScript syntax check. The offline evaluation does not call Gemini or measure live Chroma retrieval quality; those limitations are recorded in the evaluation report.
 
 ---
 
