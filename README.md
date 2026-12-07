@@ -2,7 +2,7 @@
 
 > A natural-language scheduling assistant that combines Gemini tool calling, LangGraph orchestration, ChromaDB retrieval, timezone-aware date handling, and database-backed browser sessions.
 
-[**Live demo**](https://agentic-rag-schedule-assistant-r2cm.onrender.com/) · [**API docs**](https://agentic-rag-schedule-assistant-r2cm.onrender.com/docs) · [**Health check**](https://agentic-rag-schedule-assistant-r2cm.onrender.com/health) · [**Project overview**](docs/PROJECT_OVERVIEW.md) · [**Demo script**](docs/DEMO_SCRIPT.md)
+[**Live demo**](https://agentic-rag-schedule-assistant-r2cm.onrender.com/) · [**API docs**](https://agentic-rag-schedule-assistant-r2cm.onrender.com/docs) · [**Health check**](https://agentic-rag-schedule-assistant-r2cm.onrender.com/health) · [**Project overview**](docs/PROJECT_OVERVIEW.md) · [**Demo script**](docs/DEMO_SCRIPT.md) · [**Presentation Q&A**](docs/PRESENTATION_QA.md) · [**Screenshot guide**](docs/SCREENSHOT_GUIDE.md)
 
 ---
 
