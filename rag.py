@@ -1,5 +1,4 @@
-
-import os
+import hashlib
 
 from langchain_chroma import Chroma
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
@@ -19,7 +18,6 @@ embeddings = GoogleGenerativeAIEmbeddings(
 # ------------------------------------------------------------
 
 def event_to_document(event):
-
     return (
         f"Event ID: {event['id']}. "
         f"Title: {event['title']}. "
@@ -32,50 +30,72 @@ def event_to_document(event):
     )
 
 
+def event_fingerprint(event) -> str:
+    return hashlib.sha256(
+        event_to_document(event).encode("utf-8")
+    ).hexdigest()
+
+
+def event_metadata(event) -> dict:
+    return {
+        "event_id": event["id"],
+        "title": event["title"],
+        "event_type": event["event_type"],
+        "date": event["date"],
+        "start_time": event["start_time"],
+        "end_time": event["end_time"],
+        "location": event["location"],
+        "status": event["status"],
+        "fingerprint": event_fingerprint(event),
+    }
+
+
 # ------------------------------------------------------------
-# Create ChromaDB
+# Create / reconcile session-scoped ChromaDB
 # ------------------------------------------------------------
 
 def create_vectorstore(schedule_data, collection_name="schedule_assistant"):
-
-    documents = [
-        event_to_document(event)
-        for event in schedule_data
-    ]
-
-    ids = [
-        event["id"]
-        for event in schedule_data
-    ]
-
-    metadata = [
-        {
-            "event_id": event["id"],
-            "title": event["title"],
-            "event_type": event["event_type"],
-            "date": event["date"],
-            "start_time": event["start_time"],
-            "end_time": event["end_time"],
-            "location": event["location"],
-            "status": event["status"]
-        }
-        for event in schedule_data
-    ]
-
     vectorstore = Chroma(
         collection_name=collection_name,
-        embedding_function=embeddings
+        embedding_function=embeddings,
     )
 
-    # Prevent duplicate insertion if the collection already exists.
-    existing_count = vectorstore._collection.count()
+    # The relational database is the source of truth. Reconcile Chroma on
+    # every request so a worker restart or a request routed to another worker
+    # cannot leave a stale retrieval index behind. Only changed/new events are
+    # re-embedded; unchanged events do not incur another embedding request.
+    existing = vectorstore._collection.get(include=["metadatas"])
+    existing_ids = existing.get("ids", [])
+    existing_metadatas = existing.get("metadatas") or []
+    existing_fingerprints = {
+        event_id: (metadata or {}).get("fingerprint")
+        for event_id, metadata in zip(existing_ids, existing_metadatas)
+    }
 
-    if existing_count == 0 and documents:
+    desired_by_id = {
+        event["id"]: event
+        for event in schedule_data
+    }
 
+    stale_ids = [
+        event_id
+        for event_id in existing_ids
+        if event_id not in desired_by_id
+    ]
+    if stale_ids:
+        vectorstore.delete(ids=stale_ids)
+
+    changed_events = [
+        event
+        for event_id, event in desired_by_id.items()
+        if existing_fingerprints.get(event_id) != event_fingerprint(event)
+    ]
+
+    if changed_events:
         vectorstore.add_texts(
-            texts=documents,
-            metadatas=metadata,
-            ids=ids
+            texts=[event_to_document(event) for event in changed_events],
+            metadatas=[event_metadata(event) for event in changed_events],
+            ids=[event["id"] for event in changed_events],
         )
 
     return vectorstore
@@ -86,31 +106,10 @@ def create_vectorstore(schedule_data, collection_name="schedule_assistant"):
 # ------------------------------------------------------------
 
 def sync_event_to_chroma(vectorstore, event):
-
-    event_id = event["id"]
-
-    try:
-        vectorstore.delete(
-            ids=[event_id]
-        )
-    except Exception:
-        pass
-
-    document = event_to_document(event)
-
-    metadata = {
-        "event_id": event["id"],
-        "title": event["title"],
-        "event_type": event["event_type"],
-        "date": event["date"],
-        "start_time": event["start_time"],
-        "end_time": event["end_time"],
-        "location": event["location"],
-        "status": event["status"]
-    }
-
+    # Chroma's upsert path replaces the document/metadata for the stable ID.
+    # No delete-then-add gap is needed.
     vectorstore.add_texts(
-        texts=[document],
-        metadatas=[metadata],
-        ids=[event_id]
+        texts=[event_to_document(event)],
+        metadatas=[event_metadata(event)],
+        ids=[event["id"]],
     )

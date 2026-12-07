@@ -22,7 +22,9 @@ from sqlalchemy import (
     create_engine,
     delete,
     event,
+    inspect,
     select,
+    text,
 )
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -36,6 +38,7 @@ class ScheduleSession(Base):
     __tablename__ = "schedule_sessions"
 
     session_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    timezone_name: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -125,6 +128,21 @@ class ScheduleRepository:
 
         Base.metadata.create_all(self.engine)
 
+        # create_all does not alter existing tables. Apply this additive,
+        # backwards-compatible migration for databases created by v1.2.
+        columns = {
+            column["name"]
+            for column in inspect(self.engine).get_columns("schedule_sessions")
+        }
+        if "timezone_name" not in columns:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "ALTER TABLE schedule_sessions "
+                        "ADD COLUMN timezone_name VARCHAR(64) NOT NULL DEFAULT 'UTC'"
+                    )
+                )
+
     @property
     def backend(self) -> str:
         return "postgresql" if self.database_url.startswith("postgresql+") else "sqlite"
@@ -138,17 +156,23 @@ class ScheduleRepository:
         self,
         session_key: str,
         seed_factory: Callable[[], list[dict]],
-    ) -> list[dict]:
-        """Create a sample schedule once for a new browser session.
+        timezone_name: str = "UTC",
+    ) -> tuple[list[dict], str]:
+        """Create a sample schedule once and keep its original timezone.
 
-        An existing session with zero events remains empty. This is important:
-        deleting the final event must not cause the sample data to be re-seeded.
+        An existing session with zero events remains empty. The timezone is
+        selected when the browser session is first initialized and stays fixed
+        so a device timezone change does not silently shift stored wall times.
         """
         with Session(self.engine) as db:
             with db.begin():
                 owner = db.get(ScheduleSession, session_key)
                 if owner is None:
-                    db.add(ScheduleSession(session_key=session_key))
+                    owner = ScheduleSession(
+                        session_key=session_key,
+                        timezone_name=timezone_name,
+                    )
+                    db.add(owner)
                     db.flush()
                     for item in seed_factory():
                         db.add(
@@ -170,9 +194,13 @@ class ScheduleRepository:
                 rows = db.scalars(
                     select(ScheduleEvent)
                     .where(ScheduleEvent.session_key == session_key)
-                    .order_by(ScheduleEvent.event_date, ScheduleEvent.start_time, ScheduleEvent.event_id)
+                    .order_by(
+                        ScheduleEvent.event_date,
+                        ScheduleEvent.start_time,
+                        ScheduleEvent.event_id,
+                    )
                 ).all()
-                return [row.to_dict() for row in rows]
+                return [row.to_dict() for row in rows], owner.timezone_name
 
     def save_schedule(self, session_key: str, schedule: list[dict]) -> None:
         """Upsert current events and remove events deleted during this request."""

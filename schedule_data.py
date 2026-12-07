@@ -1,6 +1,8 @@
 
 from datetime import date, timedelta
 
+from time_utils import local_today
+
 
 def create_event(
     event_id,
@@ -11,10 +13,11 @@ def create_event(
     start_time,
     end_time,
     location,
-    status="scheduled"
+    status="scheduled",
+    base_date: date | None = None,
 ):
 
-    event_date = date.today() + timedelta(days=day_offset)
+    event_date = (base_date or date.today()) + timedelta(days=day_offset)
 
     return {
         "id": event_id,
@@ -29,11 +32,16 @@ def create_event(
     }
 
 
-def create_schedule():
+def create_schedule(timezone_name: str = "UTC"):
+
+    base_date = local_today(timezone_name)
+
+    def create_session_event(*args, **kwargs):
+        return create_event(*args, base_date=base_date, **kwargs)
 
     schedule_data = [
 
-        create_event(
+        create_session_event(
             "event_001",
             "Project Team Meeting",
             "Discuss progress and divide tasks for the Agentic RAG project.",
@@ -44,7 +52,7 @@ def create_schedule():
             "Online"
         ),
 
-        create_event(
+        create_session_event(
             "event_002",
             "Complete RAG Documentation",
             "Finish documentation for the retrieval pipeline and vector database.",
@@ -55,7 +63,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_003",
             "Machine Learning Class",
             "Attend the scheduled machine learning lecture.",
@@ -66,7 +74,7 @@ def create_schedule():
             "Room 302"
         ),
 
-        create_event(
+        create_session_event(
             "event_004",
             "Doctor Appointment",
             "Routine medical consultation.",
@@ -77,7 +85,7 @@ def create_schedule():
             "City Clinic"
         ),
 
-        create_event(
+        create_session_event(
             "event_005",
             "LangGraph Workshop",
             "Hands-on workshop covering LangGraph agents and tool calling.",
@@ -88,7 +96,7 @@ def create_schedule():
             "Computer Lab"
         ),
 
-        create_event(
+        create_session_event(
             "event_006",
             "Assignment Submission",
             "Submit the Agentic AI course assignment.",
@@ -99,7 +107,7 @@ def create_schedule():
             "Online"
         ),
 
-        create_event(
+        create_session_event(
             "event_007",
             "Project Review Meeting",
             "Review the current implementation with the project team.",
@@ -110,7 +118,7 @@ def create_schedule():
             "Google Meet"
         ),
 
-        create_event(
+        create_session_event(
             "event_008",
             "AI Research Reading",
             "Read and summarize a recent paper related to RAG systems.",
@@ -121,7 +129,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_009",
             "Cloud Computing Workshop",
             "Learn deployment concepts and cloud hosting fundamentals.",
@@ -132,7 +140,7 @@ def create_schedule():
             "Seminar Hall"
         ),
 
-        create_event(
+        create_session_event(
             "event_010",
             "Database Lab",
             "Practice database queries and database management concepts.",
@@ -143,7 +151,7 @@ def create_schedule():
             "Database Lab"
         ),
 
-        create_event(
+        create_session_event(
             "event_011",
             "Team Brainstorming",
             "Brainstorm improvements for the schedule assistant.",
@@ -154,7 +162,7 @@ def create_schedule():
             "Online"
         ),
 
-        create_event(
+        create_session_event(
             "event_012",
             "Dentist Appointment",
             "Scheduled dental check-up.",
@@ -165,7 +173,7 @@ def create_schedule():
             "Dental Clinic"
         ),
 
-        create_event(
+        create_session_event(
             "event_013",
             "Coding Practice",
             "Practice graph and dynamic programming problems.",
@@ -176,7 +184,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_014",
             "RAG System Workshop",
             "Advanced workshop covering retrieval strategies and vector databases.",
@@ -187,7 +195,7 @@ def create_schedule():
             "Innovation Lab"
         ),
 
-        create_event(
+        create_session_event(
             "event_015",
             "Project Development",
             "Implement schedule retrieval and agent decision-making.",
@@ -198,7 +206,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_016",
             "Faculty Meeting",
             "Discuss project progress and upcoming academic activities.",
@@ -209,7 +217,7 @@ def create_schedule():
             "Faculty Room"
         ),
 
-        create_event(
+        create_session_event(
             "event_017",
             "Software Engineering Class",
             "Attend software engineering lecture.",
@@ -220,7 +228,7 @@ def create_schedule():
             "Room 204"
         ),
 
-        create_event(
+        create_session_event(
             "event_018",
             "GitHub Project Update",
             "Update README and push the latest project changes.",
@@ -231,7 +239,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_019",
             "Career Guidance Session",
             "Attend career and internship guidance session.",
@@ -242,7 +250,7 @@ def create_schedule():
             "Career Center"
         ),
 
-        create_event(
+        create_session_event(
             "event_020",
             "Agent Testing",
             "Test the schedule assistant with different user queries.",
@@ -253,7 +261,7 @@ def create_schedule():
             "Computer Lab"
         ),
 
-        create_event(
+        create_session_event(
             "event_021",
             "Hackathon Preparation",
             "Prepare presentation and demo for the upcoming hackathon.",
@@ -264,7 +272,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_022",
             "Team Meeting",
             "Discuss final project integration and deployment.",
@@ -275,7 +283,7 @@ def create_schedule():
             "Google Meet"
         ),
 
-        create_event(
+        create_session_event(
             "event_023",
             "AI Seminar",
             "Attend seminar on modern generative AI systems.",
@@ -286,7 +294,7 @@ def create_schedule():
             "Auditorium"
         ),
 
-        create_event(
+        create_session_event(
             "event_024",
             "Project Documentation",
             "Prepare technical documentation for deployment.",
@@ -297,7 +305,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_025",
             "Cloud Deployment Practice",
             "Practice deploying FastAPI applications on Render.",
@@ -308,7 +316,7 @@ def create_schedule():
             "Computer Lab"
         ),
 
-        create_event(
+        create_session_event(
             "event_026",
             "Project Demo",
             "Demonstrate the completed Agentic RAG schedule assistant.",
@@ -319,7 +327,7 @@ def create_schedule():
             "Seminar Hall"
         ),
 
-        create_event(
+        create_session_event(
             "event_027",
             "Resume Update",
             "Add the Agentic RAG project to the technical projects section.",
@@ -330,7 +338,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_028",
             "Technical Interview Practice",
             "Practice Python, machine learning, and system design questions.",
@@ -341,7 +349,7 @@ def create_schedule():
             "Home"
         ),
 
-        create_event(
+        create_session_event(
             "event_029",
             "Final Project Review",
             "Review the complete project before final submission.",
@@ -352,7 +360,7 @@ def create_schedule():
             "Online"
         ),
 
-        create_event(
+        create_session_event(
             "event_030",
             "Project Submission",
             "Submit the final deployed URL for the Agentic RAG Schedule Assistant.",

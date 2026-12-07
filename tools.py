@@ -6,6 +6,8 @@ from datetime import date, datetime, timedelta
 
 from langchain_core.tools import tool
 
+from time_utils import local_today
+
 from rag import sync_event_to_chroma
 
 
@@ -13,14 +15,29 @@ from rag import sync_event_to_chroma
 # DATE/TIME HELPERS
 # ============================================================
 
-def resolve_date_from_query(query: str):
-
+def resolve_date_from_query(
+    query: str,
+    timezone_name: str = "UTC",
+    now: datetime | None = None,
+):
+    """Resolve relative and common explicit dates in the session timezone."""
     query_lower = query.lower()
-    today = date.today()
+    today = local_today(timezone_name, now=now)
 
-    # Match the longer phrase before "tomorrow", which is contained in it.
+    iso_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", query_lower)
+    if iso_match:
+        try:
+            return date.fromisoformat(iso_match.group(1)).isoformat()
+        except ValueError:
+            return None
+
     if re.search(r"\bday after tomorrow\b", query_lower):
         return (today + timedelta(days=2)).isoformat()
+
+    in_days_match = re.search(r"\bin\s+(\d{1,3})\s+days?\b", query_lower)
+    if in_days_match:
+        day_offset = int(in_days_match.group(1))
+        return (today + timedelta(days=day_offset)).isoformat()
 
     if re.search(r"\btoday\b", query_lower):
         return today.isoformat()
@@ -35,26 +52,15 @@ def resolve_date_from_query(query: str):
         "thursday": 3,
         "friday": 4,
         "saturday": 5,
-        "sunday": 6
+        "sunday": 6,
     }
 
     for day_name, target_weekday in weekdays.items():
-
-        if re.search(
-            rf"\b{day_name}\b",
-            query_lower
-        ):
-
-            days_ahead = (
-                target_weekday - today.weekday()
-            ) % 7
-
+        if re.search(rf"\b{day_name}\b", query_lower):
+            days_ahead = (target_weekday - today.weekday()) % 7
             if days_ahead == 0:
                 days_ahead = 7
-
-            return (
-                today + timedelta(days=days_ahead)
-            ).isoformat()
+            return (today + timedelta(days=days_ahead)).isoformat()
 
     month_pattern = (
         r"\b("
@@ -64,74 +70,34 @@ def resolve_date_from_query(query: str):
         r")\s+(\d{1,2})"
         r"(?:,?\s+(\d{4}))?"
     )
+    match = re.search(month_pattern, query_lower)
+    if not match:
+        return None
 
-    match = re.search(
-        month_pattern,
-        query_lower
-    )
+    month_map = {
+        "january": 1, "jan": 1,
+        "february": 2, "feb": 2,
+        "march": 3, "mar": 3,
+        "april": 4, "apr": 4,
+        "may": 5,
+        "june": 6, "jun": 6,
+        "july": 7, "jul": 7,
+        "august": 8, "aug": 8,
+        "september": 9, "sep": 9, "sept": 9,
+        "october": 10, "oct": 10,
+        "november": 11, "nov": 11,
+        "december": 12, "dec": 12,
+    }
 
-    if match:
-
-        month_name = match.group(1)
-        day = int(match.group(2))
-
-        year = (
-            int(match.group(3))
-            if match.group(3)
-            else today.year
-        )
-
-        month_map = {
-            "january": 1,
-            "jan": 1,
-            "february": 2,
-            "feb": 2,
-            "march": 3,
-            "mar": 3,
-            "april": 4,
-            "apr": 4,
-            "may": 5,
-            "june": 6,
-            "jun": 6,
-            "july": 7,
-            "jul": 7,
-            "august": 8,
-            "aug": 8,
-            "september": 9,
-            "sep": 9,
-            "sept": 9,
-            "october": 10,
-            "oct": 10,
-            "november": 11,
-            "nov": 11,
-            "december": 12,
-            "dec": 12
-        }
-
-        try:
-
-            target_date = date(
-                year,
-                month_map[month_name],
-                day
-            )
-
-            if (
-                match.group(3) is None
-                and target_date < today
-            ):
-                target_date = date(
-                    year + 1,
-                    month_map[month_name],
-                    day
-                )
-
-            return target_date.isoformat()
-
-        except ValueError:
-            return None
-
-    return None
+    month_name = match.group(1)
+    year = int(match.group(3)) if match.group(3) else today.year
+    try:
+        target_date = date(year, month_map[month_name], int(match.group(2)))
+        if match.group(3) is None and target_date < today:
+            target_date = date(year + 1, month_map[month_name], target_date.day)
+        return target_date.isoformat()
+    except ValueError:
+        return None
 
 
 def get_time_range(query: str):
@@ -184,12 +150,13 @@ def format_event(event):
 def get_schedule_logic(
     query,
     schedule_data,
-    vectorstore
+    vectorstore,
+    timezone_name: str = "UTC",
 ):
 
     query_lower = query.lower()
 
-    target_date = resolve_date_from_query(query)
+    target_date = resolve_date_from_query(query, timezone_name)
 
     range_start, range_end = get_time_range(query)
 
@@ -358,6 +325,7 @@ def add_schedule_event(
     status="scheduled",
     schedule_data=None,
     vectorstore=None,
+    timezone_name: str = "UTC",
 ):
 
     # Preserve compatibility with the offline evaluator while allowing each
@@ -366,6 +334,19 @@ def add_schedule_event(
         schedule_data = globals().get("schedule_data", [])
     if vectorstore is None:
         vectorstore = globals().get("vectorstore")
+
+    if not isinstance(title, str) or not title.strip():
+        return "Event title is required."
+    if len(title.strip()) > 240:
+        return "Event title must be 240 characters or fewer."
+    if not isinstance(description, str) or len(description) > 4000:
+        return "Event description must be 4000 characters or fewer."
+    if not isinstance(event_type, str) or not event_type.strip() or len(event_type) > 80:
+        return "Event type must be between 1 and 80 characters."
+    if not isinstance(location, str) or len(location) > 240:
+        return "Location must be 240 characters or fewer."
+    if not isinstance(status, str) or not status.strip() or len(status) > 40:
+        return "Status must be between 1 and 40 characters."
 
     if not validate_date(event_date):
 
@@ -395,7 +376,7 @@ def add_schedule_event(
             "than end time."
         )
 
-    today = date.today()
+    today = local_today(timezone_name)
 
     event_day = datetime.strptime(
         event_date,
@@ -519,7 +500,8 @@ def update_schedule_event(
     start_time=None,
     end_time=None,
     location=None,
-    status=None
+    status=None,
+    timezone_name: str = "UTC",
 ):
     """Update one event only after validating the complete proposed state.
 
@@ -539,6 +521,17 @@ def update_schedule_event(
     if event is None:
         return f"No event found with ID: {event_id}"
 
+    if title is not None and (not isinstance(title, str) or not title.strip() or len(title.strip()) > 240):
+        return "Updated event title must be between 1 and 240 characters."
+    if description is not None and (not isinstance(description, str) or len(description) > 4000):
+        return "Updated event description must be 4000 characters or fewer."
+    if event_type is not None and (not isinstance(event_type, str) or not event_type.strip() or len(event_type) > 80):
+        return "Updated event type must be between 1 and 80 characters."
+    if location is not None and (not isinstance(location, str) or len(location) > 240):
+        return "Updated event location must be 240 characters or fewer."
+    if status is not None and (not isinstance(status, str) or not status.strip() or len(status) > 40):
+        return "Updated event status must be between 1 and 40 characters."
+
     new_date = event_date if event_date is not None else event["date"]
     new_start = start_time if start_time is not None else event["start_time"]
     new_end = end_time if end_time is not None else event["end_time"]
@@ -551,6 +544,12 @@ def update_schedule_event(
 
     if end_time is not None and not validate_time(end_time):
         return "Invalid end time. Use HH:MM format."
+
+    if event_date is not None:
+        today = local_today(timezone_name)
+        proposed_day = datetime.strptime(new_date, "%Y-%m-%d").date()
+        if proposed_day < today or proposed_day > today + timedelta(days=30):
+            return "The event date must be within the next 30 days in your schedule timezone."
 
     if new_start >= new_end:
         return "Start time must be earlier than end time."
@@ -662,7 +661,8 @@ def update_schedule_logic(
     start_time: str = None,
     end_time: str = None,
     location: str = None,
-    status: str = None
+    status: str = None,
+    timezone_name: str = "UTC",
 ) -> str:
     """Add, update, or delete events for the supplied visitor schedule."""
     action = action.upper().strip()
@@ -687,7 +687,13 @@ def update_schedule_logic(
                 start = datetime.strptime(start_time, "%H:%M")
             except ValueError:
                 return "Invalid start time. Use HH:MM format."
-            end_time = (start + timedelta(hours=1)).strftime("%H:%M")
+            end = start + timedelta(hours=1)
+            if end.date() != start.date():
+                return (
+                    "The default one-hour duration crosses midnight. "
+                    "Provide an end time before midnight or choose an earlier start time."
+                )
+            end_time = end.strftime("%H:%M")
 
         return add_schedule_event(
             title,
@@ -700,6 +706,7 @@ def update_schedule_logic(
             status or "scheduled",
             schedule_data=schedule_data,
             vectorstore=vectorstore,
+            timezone_name=timezone_name,
         )
 
     if action == "UPDATE":
@@ -723,6 +730,7 @@ def update_schedule_logic(
             end_time,
             location,
             status,
+            timezone_name,
         )
 
     if action == "DELETE":

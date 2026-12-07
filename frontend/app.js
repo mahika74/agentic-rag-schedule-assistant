@@ -9,6 +9,26 @@ const toast = $("#toast");
 
 let allEvents = [];
 let toastTimer = null;
+let scheduleTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+function requestHeaders(extra = {}) {
+  return {
+    Accept: "application/json",
+    "X-Timezone": scheduleTimezone,
+    ...extra
+  };
+}
+
+function currentDateInTimezone(timezoneName) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezoneName,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return value.year + "-" + value.month + "-" + value.day;
+}
 
 function localDateFromIso(value) {
   const [year, month, day] = String(value).split("-").map(Number);
@@ -20,11 +40,14 @@ function dateKey(value) {
 }
 
 function formatDay(value) {
+  const [year, month, day] = String(value).split("-").map(Number);
+  const dateValue = new Date(Date.UTC(year, month - 1, day));
   return new Intl.DateTimeFormat(undefined, {
     weekday: "short",
     month: "short",
-    day: "numeric"
-  }).format(localDateFromIso(value));
+    day: "numeric",
+    timeZone: "UTC"
+  }).format(dateValue);
 }
 
 function formatTime(value) {
@@ -91,7 +114,8 @@ function renderEvents(events) {
   });
 
   const active = sorted.filter((event) => String(event.status || "").toLowerCase() !== "cancelled");
-  $("#schedule-meta-text").textContent = active.length + " active events in this browser session";
+  $("#schedule-meta-text").textContent =
+    active.length + " active events · " + scheduleTimezone;
 
   if (active.length === 0) {
     const empty = document.createElement("div");
@@ -111,7 +135,14 @@ function renderEvents(events) {
     const day = document.createElement("strong");
     day.textContent = String(dateValue.getDate()).padStart(2, "0");
     const month = document.createElement("span");
-    month.textContent = new Intl.DateTimeFormat(undefined, { month: "short" }).format(dateValue);
+    month.textContent = event.date.slice(5, 7)
+      ? new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" })
+          .format(new Date(Date.UTC(
+            Number(event.date.slice(0, 4)),
+            Number(event.date.slice(5, 7)) - 1,
+            Number(event.date.slice(8, 10))
+          )))
+      : "";
     date.append(day, month);
 
     const details = document.createElement("div");
@@ -141,12 +172,7 @@ function renderEvents(events) {
 }
 
 function updateStats(events) {
-  const today = new Date();
-  const todayIso = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0")
-  ].join("-");
+  const todayIso = currentDateInTimezone(scheduleTimezone);
 
   const active = events.filter((event) => String(event.status || "").toLowerCase() !== "cancelled");
   const todayEvents = active.filter((event) => event.date === todayIso);
@@ -168,11 +194,14 @@ async function loadSchedule(showMessage = false) {
   refreshButton.textContent = "…";
 
   try {
-    const response = await fetch("/schedule", { headers: { Accept: "application/json" } });
+    const response = await fetch("/schedule", { headers: requestHeaders() });
     if (!response.ok) throw new Error("Schedule request returned " + response.status);
     const data = await response.json();
     if (!Array.isArray(data.events)) throw new Error("Schedule response was not valid");
     allEvents = data.events;
+    if (typeof data.timezone === "string" && data.timezone) {
+      scheduleTimezone = data.timezone;
+    }
     renderEvents(allEvents);
     updateStats(allEvents);
     if (showMessage) showToast("Schedule refreshed.");
@@ -202,7 +231,7 @@ async function sendMessage(message) {
   try {
     const response = await fetch("/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: requestHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ message: cleanMessage })
     });
     const data = await response.json().catch(() => ({}));

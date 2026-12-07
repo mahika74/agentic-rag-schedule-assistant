@@ -29,14 +29,17 @@ jobs:
       - name: Compile Python modules
         run: |
           python -m py_compile \
-            app.py agent.py tools.py rag.py schedule_data.py database.py \
-            evaluation/run_offline_evaluation.py evaluation/check_web_demo.py evaluation/test_database.py
+            app.py agent.py tools.py rag.py schedule_data.py database.py time_utils.py \
+            evaluation/run_offline_evaluation.py evaluation/check_web_demo.py evaluation/test_database.py evaluation/test_timezone.py
 
       - name: Run deterministic schedule-tool evaluation
         run: python evaluation/run_offline_evaluation.py
 
       - name: Test database persistence and session isolation
         run: python -m unittest evaluation.test_database -v
+
+      - name: Test timezone-aware date handling
+        run: python -m unittest evaluation.test_timezone -v
 
       - name: Check web demo routes and assets
         run: python evaluation/check_web_demo.py
