@@ -21,6 +21,7 @@ rag_stub.sync_event_to_chroma = lambda _store, _event: None
 sys.modules.setdefault("rag", rag_stub)
 
 import tools
+import schedule_data
 from time_utils import local_today, normalize_timezone_name
 
 
@@ -158,6 +159,42 @@ class TimezoneScheduleTests(unittest.TestCase):
         )
         self.assertIn("240 characters", result)
         self.assertEqual(schedule, [])
+
+
+    def test_weekday_phrases_distinguish_this_and_next_week(self) -> None:
+        friday = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            tools.resolve_date_from_query("this Friday", "UTC", now=friday),
+            "2026-12-11",
+        )
+        self.assertEqual(
+            tools.resolve_date_from_query("Friday", "UTC", now=friday),
+            "2026-12-11",
+        )
+        self.assertEqual(
+            tools.resolve_date_from_query("next Friday", "UTC", now=friday),
+            "2026-12-18",
+        )
+
+    def test_implicit_one_hour_event_cannot_cross_midnight(self) -> None:
+        with patch("tools.local_today", return_value=date(2026, 12, 7)):
+            result = tools.update_schedule_logic(
+                action="ADD",
+                schedule_data=[],
+                vectorstore=object(),
+                title="Late meeting",
+                event_date="2026-12-08",
+                start_time="23:30",
+                timezone_name="UTC",
+            )
+        self.assertIn("crosses midnight", result)
+
+
+    def test_seed_schedule_uses_session_local_date(self) -> None:
+        with patch("schedule_data.local_today", return_value=date(2026, 12, 7)):
+            seeded = schedule_data.create_schedule("Asia/Kolkata")
+        self.assertEqual(seeded[0]["date"], "2026-12-07")
+        self.assertEqual(seeded[-1]["date"], "2027-01-06")
 
 
 if __name__ == "__main__":
