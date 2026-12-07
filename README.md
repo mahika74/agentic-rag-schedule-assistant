@@ -658,6 +658,12 @@ The Gemini API key is stored securely as a Render environment variable and is **
 
 ---
 
+# ✅ Quality Checks
+
+GitHub Actions runs Python syntax checks, the deterministic offline schedule-tool evaluation, web-demo route and asset checks, and a JavaScript syntax check. The offline evaluation does not call Gemini or measure live Chroma retrieval quality; those limitations are recorded in the evaluation report.
+
+---
+
 # 🔐 Security
 
 The project follows basic credential-management practices:
