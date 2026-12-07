@@ -11,6 +11,7 @@ HTML = ROOT / "frontend" / "index.html"
 CSS = ROOT / "frontend" / "styles.css"
 JS = ROOT / "frontend" / "app.js"
 DATABASE = ROOT / "database.py"
+TIME_UTILS = ROOT / "time_utils.py"
 
 
 def check(condition: bool, message: str) -> None:
@@ -42,7 +43,7 @@ def collect_routes(tree: ast.AST) -> dict[tuple[str, str], ast.FunctionDef]:
 
 
 def main() -> int:
-    for path in (APP, HTML, CSS, JS, DATABASE):
+    for path in (APP, HTML, CSS, JS, DATABASE, TIME_UTILS):
         check(path.is_file(), f"{path.relative_to(ROOT)} exists")
 
     app_source = APP.read_text(encoding="utf-8")
@@ -71,6 +72,14 @@ def main() -> int:
           "RAG collection is scoped to the visitor session")
     check("DATABASE_URL" in DATABASE.read_text(encoding="utf-8"),
           "database supports an environment-configured connection URL")
+    check("timezone_name" in DATABASE.read_text(encoding="utf-8"),
+          "database stores the browser session timezone")
+    check("x-timezone" in app_source and "local_today(timezone_name)" in app_source,
+          "API interprets schedule dates in the stored session timezone")
+    check("load_dotenv()" in app_source,
+          "local .env values load before Gemini client imports")
+    check("ZoneInfo" in TIME_UTILS.read_text(encoding="utf-8"),
+          "timezone validation uses IANA timezone identifiers")
 
     check('href="/static/styles.css"' in html_source,
           "HTML loads the local stylesheet")
