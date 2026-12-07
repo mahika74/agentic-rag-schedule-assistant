@@ -59,9 +59,9 @@ def resolve_date_from_query(
         if re.search(rf"\b{day_name}\b", query_lower):
             days_ahead = (target_weekday - today.weekday()) % 7
             next_week_match = re.search(rf"\bnext\s+{day_name}\b", query_lower)
-            # A bare weekday or "this Friday" may mean today when it is
-            # already that weekday. "Next Friday" must be strictly future,
-            # but still means the next upcoming Friday, not an extra week.
+            # "Next Friday" means the next upcoming Friday. If today is
+            # already Friday, force it to the following week; otherwise use
+            # the nearest matching weekday ahead. Bare/this-weekday can be today.
             if next_week_match and days_ahead == 0:
                 days_ahead = 7
             return (today + timedelta(days=days_ahead)).isoformat()
