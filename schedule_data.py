@@ -37,7 +37,7 @@ def create_schedule(timezone_name: str = "UTC"):
     base_date = local_today(timezone_name)
 
     def create_session_event(*args, **kwargs):
-        return create_session_event(*args, base_date=base_date, **kwargs)
+        return create_event(*args, base_date=base_date, **kwargs)
 
     schedule_data = [
 
