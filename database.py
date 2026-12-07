@@ -17,13 +17,14 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     create_engine,
     delete,
     event,
     select,
 )
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 
@@ -57,7 +58,7 @@ class ScheduleEvent(Base):
     )
     event_id: Mapped[str] = mapped_column(String(80), nullable=False)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
-    description: Mapped[str] = mapped_column(String(4000), default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     event_type: Mapped[str] = mapped_column(String(80), default="event", nullable=False)
     event_date: Mapped[str] = mapped_column(String(10), index=True, nullable=False)
     start_time: Mapped[str] = mapped_column(String(5), nullable=False)
@@ -101,7 +102,13 @@ class ScheduleRepository:
     def __init__(self, database_url: str | None = None) -> None:
         self.database_url = resolve_database_url(database_url)
         parsed = urlparse(self.database_url)
+        url_config = make_url(self.database_url)
         connect_args = {"check_same_thread": False} if parsed.scheme == "sqlite" else {}
+        if parsed.scheme == "sqlite" and url_config.database not in (None, ":memory:"):
+            Path(url_config.database).expanduser().resolve().parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
         self.engine: Engine = create_engine(
             self.database_url,
             connect_args=connect_args,
