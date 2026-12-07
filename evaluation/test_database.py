@@ -97,7 +97,7 @@ class ScheduleRepositoryTests(unittest.TestCase):
         self.assertEqual(timezone_name, "UTC")
 
     def test_update_and_delete_are_persisted(self) -> None:
-        schedule = self.repository.load_or_create_schedule(self.session_a, seed_events)
+        schedule, _timezone = self.repository.load_or_create_schedule(self.session_a, seed_events)
         schedule[0]["title"] = "Updated title"
         schedule.append({
             **seed_events()[0],
@@ -144,12 +144,13 @@ class ScheduleRepositoryTests(unittest.TestCase):
 
         legacy = ScheduleRepository(f"sqlite:///{legacy_path.as_posix()}")
         try:
-            columns = {
-                row[1]
-                for row in sqlite3.connect(legacy_path).execute(
-                    "PRAGMA table_info(schedule_sessions)"
-                ).fetchall()
-            }
+            with sqlite3.connect(legacy_path) as connection:
+                columns = {
+                    row[1]
+                    for row in connection.execute(
+                        "PRAGMA table_info(schedule_sessions)"
+                    ).fetchall()
+                }
             self.assertIn("timezone_name", columns)
         finally:
             legacy.close()
