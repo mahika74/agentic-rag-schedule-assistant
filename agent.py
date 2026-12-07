@@ -3,13 +3,14 @@ from typing import Annotated
 from typing_extensions import TypedDict
 
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.tools import tool
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
 import tools as schedule_tools
+from time_utils import local_now, normalize_timezone_name
 
 
 # ============================================================
@@ -33,16 +34,22 @@ class AgentState(TypedDict):
 # REQUEST-SCOPED AGENT
 # ============================================================
 
-def create_schedule_agent(schedule_data: list[dict], vectorstore):
-    """Build tools bound to one visitor's schedule and retrieval collection."""
+def create_schedule_agent(
+    schedule_data: list[dict],
+    vectorstore,
+    timezone_name: str = "UTC",
+):
+    """Build tools bound to one visitor's schedule and timezone."""
+    timezone_name = normalize_timezone_name(timezone_name)
 
     @tool
     def get_schedule(query: str) -> str:
-        """Retrieve events from this browser session's schedule using dates, times, availability, or semantic search."""
+        """Retrieve this browser session's schedule using dates, times, availability, or semantic search. Resolve relative dates in the supplied schedule timezone."""
         return schedule_tools.get_schedule_logic(
             query,
             schedule_data,
             vectorstore,
+            timezone_name=timezone_name,
         )
 
     @tool
@@ -59,7 +66,7 @@ def create_schedule_agent(schedule_data: list[dict], vectorstore):
         location: str = None,
         status: str = None,
     ) -> str:
-        """Add, update, or delete events in this browser session's schedule. UPDATE and DELETE accept event_id or a natural-language query."""
+        """Add, update, or delete events in this browser session's schedule. Use event_date in YYYY-MM-DD and times in 24-hour HH:MM format. Relative dates are interpreted in this session's timezone. UPDATE and DELETE accept event_id or a natural-language query."""
         return schedule_tools.update_schedule_logic(
             action=action,
             schedule_data=schedule_data,
@@ -74,6 +81,7 @@ def create_schedule_agent(schedule_data: list[dict], vectorstore):
             end_time=end_time,
             location=location,
             status=status,
+            timezone_name=timezone_name,
         )
 
     bound_tools = [get_schedule, update_schedule]
@@ -110,11 +118,38 @@ def run_agent(
     *,
     schedule_data: list[dict],
     vectorstore,
+    timezone_name: str = "UTC",
 ) -> str:
-    schedule_agent = create_schedule_agent(schedule_data, vectorstore)
+    timezone_name = normalize_timezone_name(timezone_name)
+    now = local_now(timezone_name)
+
+    schedule_agent = create_schedule_agent(
+        schedule_data,
+        vectorstore,
+        timezone_name,
+    )
+
+    system_context = SystemMessage(
+        content=(
+            "You are an accurate scheduling assistant. "
+            f"The schedule timezone is {timezone_name}. "
+            f"The current local date and time is {now.isoformat()}. "
+            "Interpret today, tomorrow, weekdays, and relative dates using "
+            "this local timezone, not the server timezone. "
+            "When creating or moving events, use YYYY-MM-DD dates and "
+            "24-hour HH:MM times. Retrieve schedule information before "
+            "answering questions about existing events. "
+            "Never claim an event was added, updated, or deleted unless the "
+            "tool confirms success. Relay conflicts and validation errors "
+            "clearly, and never invent event details."
+        )
+    )
 
     result = schedule_agent.invoke({
-        "messages": [HumanMessage(content=user_query)]
+        "messages": [
+            system_context,
+            HumanMessage(content=user_query),
+        ]
     })
 
     content = result["messages"][-1].content
