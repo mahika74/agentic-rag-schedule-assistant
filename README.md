@@ -629,7 +629,7 @@ Open `http://localhost:8000/docs` to inspect and test the REST API.
 
 The application is deployed as a **Python Web Service on Render**. The root URL serves the interactive web interface, while `/docs` exposes the API documentation and `/health` exposes the health check.
 
-**Persistence requirement:** Render services have an ephemeral filesystem by default. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service.
+**Persistence requirement:** Render services have an ephemeral filesystem by default. Set the Render environment variable `DATABASE_URL` to a managed PostgreSQL connection string to preserve visitor schedules across restarts and deploys. The SQLite fallback is intended for local development; it is not durable on a Render Free web service. Render's free Postgres databases expire after 30 days, so use a database plan/provider with a retention period that matches your needs.
 
 ### Deployment Flow
 
@@ -732,7 +732,6 @@ Rather than building a simple question-answering chatbot, the system demonstrate
 Potential extensions include:
 
 * 🔐 User authentication and personalized schedules
-* 🗄️ Persistent production database
 * 📆 Google Calendar integration
 * 🔔 Automated reminders and notifications
 * 👥 Multi-user schedule management
